@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    min-height: 100dvh;
+    background-color: var(--color-neutral);
+    color: var(--color-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior: none;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-color: var(--color-border);
+  }
+
+  button,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-ui {
+  font-family: var(--font-sans);
+}
+
+.tabular-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.stage-stripes-grass {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--tactical-grass-a) 0%,
+    var(--tactical-grass-a) 12.5%,
+    var(--tactical-grass-b) 12.5%,
+    var(--tactical-grass-b) 25%
+  );
+}
+
+.stage-stripes-turf {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--tactical-turf-a) 0%,
+    var(--tactical-turf-a) 12.5%,
+    var(--tactical-turf-b) 12.5%,
+    var(--tactical-turf-b) 25%
+  );
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-sheet-in {
+  animation: sheet-in var(--duration-enter) var(--ease-enter) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sheet-in {
+    animation: none;
+  }
+}

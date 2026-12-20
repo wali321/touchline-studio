@@ -1,0 +1,79 @@
+/* Touchline Studio Design Tokens — Normative mirror of DESIGN.md */
+
+:root {
+  /* Palette — Broadcast-Editorial Dark (Default) */
+  --color-primary: #F4F5F0;
+  --color-secondary: #9AA4B0;
+  --color-tertiary: #B8DF3E;
+  --color-on-tertiary: #0E1114;
+  --color-neutral: #0E1114;
+  --color-surface: #161B20;
+  --color-surface-elevated: #1F262E;
+  --color-border: #2B343E;
+  --color-on-surface: #F4F5F0;
+  --color-error: #E85D4A;
+
+  /* Tactical Semantic Tokens */
+  --tactical-home: #F4F5F0;
+  --tactical-away: #E85D4A;
+  --tactical-ball: #E6AE35;
+  --tactical-pass: #5BC0DE;
+  --tactical-grass-a: #153224;
+  --tactical-grass-b: #193B2A;
+  --tactical-turf-a: #122B24;
+  --tactical-turf-b: #16332B;
+  --tactical-futsal: #1A2938;
+  --tactical-court: #23252A;
+  --tactical-line: rgba(244, 245, 240, 0.72);
+  --tactical-line-subtle: rgba(244, 245, 240, 0.34);
+
+  /* Typography */
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Spacing (4px strict base grid) */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+
+  /* Corner Radii */
+  --radius-none: 0px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  /* Elevation */
+  --shadow-sheet: 0 8px 24px rgba(8, 10, 12, 0.45);
+
+  /* Motion */
+  --duration-state: 160ms;
+  --ease-state: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-enter: 240ms;
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-exit: 180ms;
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Layout metrics */
+  --header-height: 52px;
+  --dock-height: 128px;
+  --rail-width: 320px;
+}
+
+/* Daylight Chalk Mode — High-contrast outdoor midday toggle */
+[data-theme="daylight"] {
+  --color-neutral: #EAECE6;
+  --color-surface: #F4F5F0;
+  --color-surface-elevated: #E3E6DF;
+  --color-border: #C4C9BF;
+  --color-primary: #18181B;
+  --color-secondary: #52525B;
+  --color-on-surface: #18181B;
+  --color-tertiary: #B8DF3E;
+  --color-on-tertiary: #0E1114;
+  --shadow-sheet: 0 8px 24px rgba(24, 24, 27, 0.14);
+}
