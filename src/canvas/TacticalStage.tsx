@@ -4,7 +4,6 @@ import type Konva from 'konva';
 import { Maximize2, Minimize2, Scan, SlidersHorizontal } from 'lucide-react';
 import {
   computeGhostTrails,
-  getPhaseStartTimeSec,
   getTotalDurationSec,
   samplePlaybackFrame,
 } from '../choreography/interpolation';
@@ -165,15 +164,14 @@ export function TacticalStage() {
     applyDefenseMode(next);
   };
 
-  // Keep unused helper imported check satisfied when jumping phase start time
-  void getPhaseStartTimeSec;
-
   const clearHoldTimer = useCallback(() => {
     if (holdTimerRef.current !== null) {
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => clearHoldTimer, [clearHoldTimer]);
 
   const toLocalUnzoomed = useCallback(
     (stage: Konva.Stage): { x: number; y: number } | null => {

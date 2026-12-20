@@ -4,8 +4,6 @@
 
 Design, animate, and share dead-ball routines pitchside — covering 11v11 grass stadiums, 9v9 and youth build-out pitches, commercial 7v7/5v5 rebound turfs, FIFA Futsal courts, and FIBA/NBA/3×3 basketball half-courts.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/wali321/touchline-studio)
-
 ---
 
 ## Demo
