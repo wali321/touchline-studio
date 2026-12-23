@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyDefenseShape,
   computeGhostTrails,
+  computeOnionSkins,
   easeInOutCubic,
   getPhaseStartTimeSec,
   getTotalDurationSec,
@@ -79,6 +80,26 @@ describe('choreography interpolation engine', () => {
     expect(ids).toContain('ghost-ball');
     expect(ids).not.toContain('ghost-a1');
     expect(ids).not.toContain('ghost-a4');
+  });
+
+  it('computes up to 2 translucent onion-skin layers with decreasing opacity', () => {
+    const threePhases = STARTER_TEMPLATES[0].document.phases;
+    expect(computeOnionSkins(threePhases, 0)).toEqual([]);
+
+    const at1 = computeOnionSkins(threePhases, 1);
+    expect(at1.length).toBe(1);
+    expect(at1[0].depth).toBe(1);
+    expect(at1[0].opacity).toBeCloseTo(0.38, 4);
+    expect(at1[0].trails.length).toBeGreaterThan(0);
+
+    const at2 = computeOnionSkins(threePhases, 2);
+    expect(at2.length).toBe(2);
+    expect(at2[0].depth).toBe(2);
+    expect(at2[0].opacity).toBeCloseTo(0.16, 4);
+    expect(at2[0].trails.length).toBe(0);
+    expect(at2[1].depth).toBe(1);
+    expect(at2[1].opacity).toBeCloseTo(0.38, 4);
+    expect(at2[1].trails.length).toBeGreaterThan(0);
   });
 
   it('repositions outfield away defenders for Man vs Zonal while protecting GK', () => {

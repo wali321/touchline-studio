@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import { temporal } from 'zundo';
-import { applyDefenseShape } from '../choreography/interpolation';
-import { clampToPitchApron, getPitchSpec, rescalePhasesToPitch } from '../geometry/pitches';
+import { applyDefenseShape, getPhaseStartTimeSec } from '../choreography/interpolation';
+import {
+  clampPhasesToPitch,
+  clampToPitchApron,
+  getPitchSpec,
+  rescalePhasesToPitch,
+} from '../geometry/pitches';
 import { STARTER_TEMPLATES } from '../templates/starterTemplates';
 import type {
   AnnotationNote,
@@ -42,6 +47,8 @@ export interface PlayUIState {
   selectedKind: SelectedKind;
   activePhaseIndex: number;
   animationEnabled: boolean;
+  onionSkinEnabled: boolean;
+  isScrubbing: boolean;
   defenseMode: DefenseMode;
   isFullscreen: boolean;
   stageViewport: StageViewport;
@@ -94,6 +101,9 @@ export interface PlayStoreActions {
   setActivePhaseIndex: (index: number) => void;
   setAnimationEnabled: (enabled: boolean) => void;
   toggleAnimationEnabled: () => void;
+  setOnionSkinEnabled: (enabled: boolean) => void;
+  toggleOnionSkin: () => void;
+  setScrubbing: (scrubbing: boolean) => void;
   setFullscreen: (value: boolean) => void;
   toggleFullscreen: () => void;
   setStageViewport: (viewport: Partial<StageViewport>) => void;
@@ -121,7 +131,17 @@ function cloneDoc(doc: TacticalDocumentState): TacticalDocumentState {
   };
 }
 
-export const INITIAL_DOCUMENT: TacticalDocumentState = cloneDoc(STARTER_TEMPLATES[0].document);
+const STARTER_BASE = cloneDoc(STARTER_TEMPLATES[0].document);
+export const INITIAL_DOCUMENT: TacticalDocumentState = {
+  ...STARTER_BASE,
+  phases: [
+    {
+      ...STARTER_BASE.phases[0],
+      label: '0.0s',
+      durationSec: 2.0,
+    },
+  ],
+};
 const INITIAL_PHASE: ChoreographyPhase = INITIAL_DOCUMENT.phases[0];
 
 const DEFAULT_VIEWPORT: StageViewport = { zoom: 1, panX: 0, panY: 0 };
@@ -177,6 +197,8 @@ export const usePlayStore = create<PlayStoreState>()(
       selectedKind: null,
       activePhaseIndex: 0,
       animationEnabled: false,
+      onionSkinEnabled: true,
+      isScrubbing: false,
       defenseMode: 'zonal',
       isFullscreen: false,
       stageViewport: DEFAULT_VIEWPORT,
@@ -230,7 +252,7 @@ export const usePlayStore = create<PlayStoreState>()(
         const nextNum = phases.length + 1;
         const cloned: ChoreographyPhase = {
           id: `phase-${Date.now()}-${nextNum}`,
-          label: `P${nextNum}`,
+          label: `K${nextNum}`,
           durationSec: source.durationSec,
           note: '',
           entities: source.entities.map((e) => ({ ...e })),
@@ -238,9 +260,16 @@ export const usePlayStore = create<PlayStoreState>()(
           vectors: source.vectors.map((v) => ({ ...v, points: [...v.points] })),
           zones: source.zones.map((z) => ({ ...z, points: [...z.points] })),
         };
+        const nextPhases = [...phases, cloned];
+        const nextIdx = nextPhases.length - 1;
         set({
-          phases: [...phases, cloned],
-          activePhaseIndex: phases.length,
+          phases: nextPhases,
+          activePhaseIndex: nextIdx,
+          playback: {
+            ...get().playback,
+            isPlaying: false,
+            currentTimeSec: getPhaseStartTimeSec(nextPhases, nextIdx),
+          },
         });
       },
       deletePhase: (phaseIndex) => {
@@ -248,9 +277,17 @@ export const usePlayStore = create<PlayStoreState>()(
         if (phases.length <= 1) return;
         const nextPhases = phases
           .filter((_, idx) => idx !== phaseIndex)
-          .map((p, idx) => ({ ...p, label: `P${idx + 1}` }));
+          .map((p, idx) => ({ ...p, label: `${getPhaseStartTimeSec(phases.filter((_, j) => j !== phaseIndex), idx).toFixed(1)}s` }));
         const nextActive = Math.max(0, Math.min(get().activePhaseIndex, nextPhases.length - 1));
-        set({ phases: nextPhases, activePhaseIndex: nextActive });
+        set({
+          phases: nextPhases,
+          activePhaseIndex: nextActive,
+          playback: {
+            ...get().playback,
+            isPlaying: false,
+            currentTimeSec: getPhaseStartTimeSec(nextPhases, nextActive),
+          },
+        });
       },
       updatePhaseNote: (phaseIndex, note) =>
         set((state) => ({
@@ -275,8 +312,12 @@ export const usePlayStore = create<PlayStoreState>()(
       },
       loadTemplate: (doc) => {
         const cloned = cloneDoc(doc);
+        const spec = getPitchSpec(cloned.preset, cloned.customTurf);
+        const safePhases = clampPhasesToPitch(cloned.phases, spec);
         set({
           ...cloned,
+          phases: safePhases,
+          entities: (safePhases[0]?.entities ?? []).map((e) => ({ ...e })),
           activePhaseIndex: 0,
           selectedEntityId: null,
           selectedKind: null,
@@ -579,9 +620,13 @@ export const usePlayStore = create<PlayStoreState>()(
           const next = !state.animationEnabled;
           return {
             animationEnabled: next,
+            isScrubbing: false,
             playback: next ? state.playback : { ...state.playback, isPlaying: false },
           };
         }),
+      setOnionSkinEnabled: (onionSkinEnabled) => set({ onionSkinEnabled }),
+      toggleOnionSkin: () => set((state) => ({ onionSkinEnabled: !state.onionSkinEnabled })),
+      setScrubbing: (isScrubbing) => set({ isScrubbing }),
       setFullscreen: (isFullscreen) => set({ isFullscreen }),
       toggleFullscreen: () => set((state) => ({ isFullscreen: !state.isFullscreen })),
       setStageViewport: (patch) =>

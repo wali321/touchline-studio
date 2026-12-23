@@ -628,3 +628,54 @@ export function rescalePhasesToPitch(
     }),
   }));
 }
+
+/**
+ * Defensively clamps every entity, ball, vector, and zone in all phases
+ * inside the active pitch bounds + run-off apron (protects legacy saved plays).
+ */
+export function clampPhasesToPitch(
+  phases: ChoreographyPhase[],
+  spec: PitchSpec
+): ChoreographyPhase[] {
+  const padX = Math.min(0.6, spec.widthMeters * 0.05);
+  const padY = Math.min(0.6, spec.lengthMeters * 0.05);
+  const maxZoneR = Math.min(spec.widthMeters, spec.lengthMeters) * 0.25;
+
+  return phases.map((phase) => ({
+    ...phase,
+    entities: phase.entities.map((e) => ({
+      ...e,
+      x: clamp(Number.isFinite(e.x) ? e.x : spec.widthMeters / 2, padX, spec.widthMeters - padX),
+      y: clamp(Number.isFinite(e.y) ? e.y : spec.lengthMeters / 2, padY, spec.lengthMeters - padY),
+    })),
+    ball: {
+      x: clamp(Number.isFinite(phase.ball.x) ? phase.ball.x : spec.widthMeters / 2, padX, spec.widthMeters - padX),
+      y: clamp(Number.isFinite(phase.ball.y) ? phase.ball.y : spec.lengthMeters / 2, padY, spec.lengthMeters - padY),
+    },
+    vectors: phase.vectors.map((v) => {
+      const nextPts: number[] = [];
+      for (let i = 0; i + 1 < v.points.length; i += 2) {
+        const c = clampToPitchApron(v.points[i], v.points[i + 1], spec);
+        nextPts.push(c.x, c.y);
+      }
+      return { ...v, points: nextPts };
+    }),
+    zones: phase.zones.map((z) => {
+      const nextPts: number[] = [];
+      for (let i = 0; i + 1 < z.points.length; i += 2) {
+        nextPts.push(
+          clamp(Number.isFinite(z.points[i]) ? z.points[i] : spec.widthMeters / 2, padX, spec.widthMeters - padX),
+          clamp(Number.isFinite(z.points[i + 1]) ? z.points[i + 1] : spec.lengthMeters / 2, padY, spec.lengthMeters - padY)
+        );
+      }
+      return {
+        ...z,
+        points: nextPts,
+        radius:
+          z.radius !== undefined
+            ? clamp(Number.isFinite(z.radius) ? z.radius : 2.5, 1.0, maxZoneR)
+            : undefined,
+      };
+    }),
+  }));
+}

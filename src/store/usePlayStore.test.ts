@@ -95,13 +95,39 @@ describe('usePlayStore zundo partialize & bug-fix regression tests', () => {
 
   it('clamps activePhaseIndex safely when undoing addPhase()', () => {
     const store = usePlayStore.getState();
+    expect(store.phases.length).toBe(1);
     store.addPhase();
-    expect(usePlayStore.getState().activePhaseIndex).toBe(3);
-    expect(usePlayStore.getState().phases.length).toBe(4);
+    expect(usePlayStore.getState().activePhaseIndex).toBe(1);
+    expect(usePlayStore.getState().phases.length).toBe(2);
 
     undoPlay();
-    expect(usePlayStore.getState().phases.length).toBe(3);
-    expect(usePlayStore.getState().activePhaseIndex).toBe(2);
+    expect(usePlayStore.getState().phases.length).toBe(1);
+    expect(usePlayStore.getState().activePhaseIndex).toBe(0);
+  });
+
+  it('rescales 11v11 Half cleanly inside 7V7 TURF (30×50m) with zero off-pitch tokens', () => {
+    usePlayStore.getState().setPreset('football-7v7-turf');
+    const state = usePlayStore.getState();
+    for (const phase of state.phases) {
+      expect(phase.ball.x).toBeGreaterThanOrEqual(0);
+      expect(phase.ball.x).toBeLessThanOrEqual(30);
+      expect(phase.ball.y).toBeGreaterThanOrEqual(0);
+      expect(phase.ball.y).toBeLessThanOrEqual(50);
+      for (const e of phase.entities) {
+        expect(e.x).toBeGreaterThanOrEqual(0);
+        expect(e.x).toBeLessThanOrEqual(30);
+        expect(e.y).toBeGreaterThanOrEqual(0);
+        expect(e.y).toBeLessThanOrEqual(50);
+      }
+      for (const v of phase.vectors) {
+        for (let i = 0; i + 1 < v.points.length; i += 2) {
+          expect(v.points[i]).toBeGreaterThanOrEqual(-2.5);
+          expect(v.points[i]).toBeLessThanOrEqual(32.5);
+          expect(v.points[i + 1]).toBeGreaterThanOrEqual(-2.5);
+          expect(v.points[i + 1]).toBeLessThanOrEqual(52.5);
+        }
+      }
+    }
   });
 
   it('synthesizes a 6-number control/bounce point when toggling curved or rebound on a straight vector', () => {
@@ -181,12 +207,16 @@ describe('usePlayStore zundo partialize & bug-fix regression tests', () => {
     expect(usePlayStore.getState().toast?.message).toBe('Saved locally');
   });
 
-  it('defaults animationEnabled to false, excludes it from undo history, stops playback on OFF, and keeps phases intact', () => {
+  it('defaults animationEnabled to false and onionSkinEnabled to true, excluding both from undo history', () => {
     expect(usePlayStore.getState().animationEnabled).toBe(false);
+    expect(usePlayStore.getState().onionSkinEnabled).toBe(true);
     const phaseCount = usePlayStore.getState().phases.length;
+    expect(phaseCount).toBe(1);
 
     usePlayStore.getState().toggleAnimationEnabled();
     expect(usePlayStore.getState().animationEnabled).toBe(true);
+    usePlayStore.getState().toggleOnionSkin();
+    expect(usePlayStore.getState().onionSkinEnabled).toBe(false);
     usePlayStore.getState().setPlayback({ isPlaying: true });
 
     usePlayStore.getState().toggleAnimationEnabled();

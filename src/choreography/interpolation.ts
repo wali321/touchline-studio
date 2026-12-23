@@ -26,6 +26,14 @@ export interface GhostTrail {
   toY: number;
 }
 
+export interface OnionSkinLayer {
+  depth: 1 | 2;
+  opacity: number;
+  entities: PlayerToken[];
+  ball: BallState;
+  trails: GhostTrail[];
+}
+
 export function easeInOutCubic(t: number): number {
   const x = Math.max(0, Math.min(1, t));
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
@@ -196,6 +204,41 @@ export function computeGhostTrails(
   }
 
   return trails;
+}
+
+/**
+ * Returns translucent onion-skin layers for up to 2 prior timestamp keyframes:
+ * - depth 2 (two keyframes back): opacity 0.16, ghost tokens + ball only
+ * - depth 1 (previous keyframe): opacity 0.38, ghost tokens + ball + dotted trails
+ */
+export function computeOnionSkins(
+  phases: ChoreographyPhase[],
+  activePhaseIndex: number
+): OnionSkinLayer[] {
+  if (activePhaseIndex <= 0 || activePhaseIndex >= phases.length) return [];
+  const layers: OnionSkinLayer[] = [];
+
+  if (activePhaseIndex >= 2) {
+    const prev2 = phases[activePhaseIndex - 2];
+    layers.push({
+      depth: 2,
+      opacity: 0.16,
+      entities: prev2.entities,
+      ball: prev2.ball,
+      trails: [],
+    });
+  }
+
+  const prev1 = phases[activePhaseIndex - 1];
+  layers.push({
+    depth: 1,
+    opacity: 0.38,
+    entities: prev1.entities,
+    ball: prev1.ball,
+    trails: computeGhostTrails(phases, activePhaseIndex),
+  });
+
+  return layers;
 }
 
 /**

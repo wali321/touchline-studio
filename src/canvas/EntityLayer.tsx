@@ -1,6 +1,6 @@
 import { Arrow, Circle, Group, Layer, Line, Rect, RegularPolygon, Shape, Text } from 'react-konva';
 import type Konva from 'konva';
-import type { GhostTrail } from '../choreography/interpolation';
+import type { OnionSkinLayer } from '../choreography/interpolation';
 import { canvasToMeters, metersToCanvas, type ViewportTransform } from '../geometry/pitches';
 import type { BallState, DeliveryZone, PlayerToken, TacticalVector, ToolId } from '../types/play';
 import { sampleWavyPath } from './quickShape';
@@ -20,7 +20,7 @@ interface EntityLayerProps {
   ball: BallState;
   vectors: TacticalVector[];
   zones: DeliveryZone[];
-  ghostTrails?: GhostTrail[];
+  onionSkins?: OnionSkinLayer[];
   transform: ViewportTransform;
   activeTool: ToolId;
   selectedId: string | null;
@@ -323,7 +323,7 @@ export function EntityLayer({
   ball,
   vectors,
   zones,
-  ghostTrails = [],
+  onionSkins = [],
   transform,
   activeTool,
   selectedId,
@@ -369,45 +369,87 @@ export function EntityLayer({
     });
   };
 
-  const ghostR = Math.max(7, Math.min(11, transform.scale * 1.35));
+  const tokenR = Math.max(9.5, Math.min(14.5, transform.scale * 1.9));
+  const tokenFont = Math.max(8.5, Math.min(11.5, tokenR * 0.82));
 
   return (
     <Layer>
-      {/* Prior-phase ghost trails (shown when scrubbing/editing P2..PN) */}
-      {ghostTrails.map((trail) => {
-        const from = metersToCanvas(trail.fromX, trail.fromY, transform);
-        const to = metersToCanvas(trail.toX, trail.toY, transform);
-        const stroke =
-          trail.team === 'away' ? '#E85D4A' : trail.team === 'ball' ? '#E6AE35' : '#F4F5F0';
+      {/* Translucent Onion-Skin Keyframes (depth 2 at 0.16, depth 1 at 0.38 with dotted trails) */}
+      {onionSkins.map((layer) => {
+        const ghostBall = metersToCanvas(layer.ball.x, layer.ball.y, transform);
         return (
-          <Group key={trail.id} opacity={0.34} listening={false}>
-            <Line
-              points={[from.x, from.y, to.x, to.y]}
-              stroke={stroke}
-              strokeWidth={1.75}
-              dash={[4, 4]}
+          <Group key={`onion-${layer.depth}`} opacity={layer.opacity} listening={false}>
+            {/* Dotted motion trails from previous keyframe to active keyframe */}
+            {layer.trails.map((trail) => {
+              const from = metersToCanvas(trail.fromX, trail.fromY, transform);
+              const to = metersToCanvas(trail.toX, trail.toY, transform);
+              const stroke =
+                trail.team === 'away' ? '#E85D4A' : trail.team === 'ball' ? '#E6AE35' : '#F4F5F0';
+              return (
+                <Line
+                  key={trail.id}
+                  points={[from.x, from.y, to.x, to.y]}
+                  stroke={stroke}
+                  strokeWidth={1.75}
+                  dash={[4, 4]}
+                />
+              );
+            })}
+
+            {/* Translucent shape-accurate player onion skins */}
+            {layer.entities.map((e) => {
+              const pos = metersToCanvas(e.x, e.y, transform);
+              const isHome = e.team === 'home';
+              const stroke = isHome ? '#F4F5F0' : '#E85D4A';
+              const fill = isHome ? 'rgba(244, 245, 240, 0.35)' : 'rgba(232, 93, 74, 0.35)';
+              return (
+                <Group key={`onion-${layer.depth}-${e.id}`} x={pos.x} y={pos.y}>
+                  {isHome ? (
+                    <Circle
+                      radius={tokenR}
+                      fill={fill}
+                      stroke={stroke}
+                      strokeWidth={1.5}
+                      dash={[3, 2]}
+                    />
+                  ) : (
+                    <Rect
+                      x={-tokenR}
+                      y={-tokenR}
+                      width={tokenR * 2}
+                      height={tokenR * 2}
+                      cornerRadius={Math.max(4, tokenR * 0.42)}
+                      fill={fill}
+                      stroke={stroke}
+                      strokeWidth={1.5}
+                      dash={[3, 2]}
+                    />
+                  )}
+                  <Text
+                    x={-tokenR}
+                    y={-tokenFont * 0.52}
+                    width={tokenR * 2}
+                    align="center"
+                    text={e.number}
+                    fontFamily="JetBrains Mono"
+                    fontSize={tokenFont}
+                    fontStyle="600"
+                    fill="#F4F5F0"
+                  />
+                </Group>
+              );
+            })}
+
+            {/* Translucent ball onion skin */}
+            <Circle
+              x={ghostBall.x}
+              y={ghostBall.y}
+              radius={7}
+              fill="rgba(230, 174, 53, 0.4)"
+              stroke="#E6AE35"
+              strokeWidth={1.5}
+              dash={[3, 2]}
             />
-            {trail.team === 'away' ? (
-              <Rect
-                x={from.x - ghostR}
-                y={from.y - ghostR}
-                width={ghostR * 2}
-                height={ghostR * 2}
-                cornerRadius={4}
-                stroke={stroke}
-                strokeWidth={1.5}
-                dash={[3, 3]}
-              />
-            ) : (
-              <Circle
-                x={from.x}
-                y={from.y}
-                radius={trail.team === 'ball' ? 5.5 : ghostR}
-                stroke={stroke}
-                strokeWidth={1.5}
-                dash={[3, 3]}
-              />
-            )}
           </Group>
         );
       })}

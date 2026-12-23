@@ -20,7 +20,7 @@ export function TemplatesDrawer() {
               loadTemplate(tpl.document);
               const suffix =
                 !animationEnabled && tpl.document.phases.length > 1
-                  ? ` · Enable Animate for ${tpl.document.phases.length} phases`
+                  ? ` · Enable Animate for ${tpl.document.phases.length} timestamps`
                   : '';
               setToast(`Loaded ${tpl.document.title}${suffix}`);
             }}

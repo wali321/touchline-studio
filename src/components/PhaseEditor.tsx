@@ -1,4 +1,5 @@
 import { Repeat, Trash2 } from 'lucide-react';
+import { getPhaseStartTimeSec } from '../choreography/interpolation';
 import { usePlayStore } from '../store/usePlayStore';
 
 const DURATION_PRESETS = [0.9, 1.5, 2.0, 3.0];
@@ -16,6 +17,7 @@ export function PhaseEditor() {
 
   const safeIdx = Math.max(0, Math.min(activePhaseIndex, phases.length - 1));
   const phase = phases[safeIdx] ?? phases[0];
+  const tsLabel = `${getPhaseStartTimeSec(phases, safeIdx).toFixed(1)}s`;
 
   return (
     <div className="flex flex-col gap-3">
@@ -23,7 +25,7 @@ export function PhaseEditor() {
         <>
           <div className="flex items-center justify-between">
             <span className="tabular-mono text-[12px] font-semibold text-[var(--color-secondary)]">
-              DURATION ({phase.label})
+              HOLD AFTER {tsLabel.toUpperCase()}
             </span>
             <span className="tabular-mono text-[13px] font-semibold text-[var(--color-tertiary)]">
               {phase.durationSec.toFixed(1)}S
@@ -71,7 +73,7 @@ export function PhaseEditor() {
       )}
 
       <label className="flex flex-col gap-1 text-[11px] font-semibold text-[var(--color-secondary)]">
-        {animationEnabled ? `Coaching Cue (${phase.label})` : 'Play Instructions'}
+        {animationEnabled ? `Instructions (${tsLabel})` : 'Play Instructions'}
         <textarea
           id="phase-note-input"
           rows={animationEnabled ? 3 : 4}
@@ -90,7 +92,7 @@ export function PhaseEditor() {
           className="min-h-[48px] px-4 rounded-[12px] border border-[var(--color-error)] text-[var(--color-error)] flex items-center justify-center gap-2 text-[0.875rem] font-semibold cursor-pointer hover:bg-[rgba(232,93,74,0.12)]"
         >
           <Trash2 className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
-          Delete {phase.label}
+          Delete {tsLabel}
         </button>
       )}
     </div>

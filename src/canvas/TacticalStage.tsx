@@ -3,7 +3,8 @@ import { Stage } from 'react-konva';
 import type Konva from 'konva';
 import { Maximize2, Minimize2, Pencil, Scan } from 'lucide-react';
 import {
-  computeGhostTrails,
+  computeOnionSkins,
+  getPhaseStartTimeSec,
   getTotalDurationSec,
   samplePlaybackFrame,
 } from '../choreography/interpolation';
@@ -44,6 +45,8 @@ export function TacticalStage() {
   const phases = usePlayStore((s) => s.phases);
   const activePhaseIndex = usePlayStore((s) => s.activePhaseIndex);
   const animationEnabled = usePlayStore((s) => s.animationEnabled);
+  const onionSkinEnabled = usePlayStore((s) => s.onionSkinEnabled);
+  const isScrubbing = usePlayStore((s) => s.isScrubbing);
   const activeTool = usePlayStore((s) => s.activeTool);
   const activeVectorKind = usePlayStore((s) => s.activeVectorKind);
   const activeZoneSubTool = usePlayStore((s) => s.activeZoneSubTool);
@@ -154,10 +157,20 @@ export function TacticalStage() {
 
   const safePhaseIndex = Math.max(0, Math.min(activePhaseIndex, phases.length - 1));
   const staticPhase = phases[safePhaseIndex] ?? phases[0];
+  const activeKeyframeTimeSec = useMemo(
+    () => getPhaseStartTimeSec(phases, safePhaseIndex),
+    [phases, safePhaseIndex]
+  );
+  const isBetweenKeyframes =
+    animationEnabled &&
+    phases.length > 1 &&
+    Math.abs(playback.currentTimeSec - activeKeyframeTimeSec) > 0.02;
+  const isSampling = playback.isPlaying || isScrubbing || isBetweenKeyframes;
+
   const sampledFrame = useMemo(() => {
-    if (!playback.isPlaying) return null;
+    if (!isSampling) return null;
     return samplePlaybackFrame(phases, playback.currentTimeSec);
-  }, [playback.isPlaying, playback.currentTimeSec, phases]);
+  }, [isSampling, playback.currentTimeSec, phases]);
 
   const phase = sampledFrame
     ? {
@@ -170,17 +183,22 @@ export function TacticalStage() {
       }
     : staticPhase;
 
-  const ghostTrails = useMemo(
+  const onionSkins = useMemo(
     () =>
-      !animationEnabled || playback.isPlaying
+      !animationEnabled || !onionSkinEnabled || isSampling
         ? []
-        : computeGhostTrails(phases, safePhaseIndex),
-    [animationEnabled, playback.isPlaying, phases, safePhaseIndex]
+        : computeOnionSkins(phases, safePhaseIndex),
+    [animationEnabled, onionSkinEnabled, isSampling, phases, safePhaseIndex]
   );
 
-  const displayPhaseIndex = sampledFrame ? sampledFrame.activePhaseIndex : safePhaseIndex;
-  const phaseNum = String(displayPhaseIndex + 1).padStart(2, '0');
-  const totalPhases = String(phases.length).padStart(2, '0');
+  const totalDurationSec = useMemo(() => getTotalDurationSec(phases), [phases]);
+  const displayTimeSec = isSampling
+    ? Math.max(0, Math.min(totalDurationSec, playback.currentTimeSec))
+    : activeKeyframeTimeSec;
+  const timestampBadge =
+    phases.length <= 1
+      ? `${displayTimeSec.toFixed(1)}S`
+      : `${displayTimeSec.toFixed(1)}S / ${totalDurationSec.toFixed(1)}S`;
 
   const cycleSpeed = () => {
     const next: 0.5 | 1 | 1.5 =
@@ -188,16 +206,27 @@ export function TacticalStage() {
     setPlayback({ speed: next });
   };
 
+  const pauseIfPlaying = useCallback(() => {
+    const state = usePlayStore.getState();
+    if (state.playback.isPlaying) {
+      state.setPlayback({ isPlaying: false });
+    }
+    if (state.isScrubbing) {
+      state.setScrubbing(false);
+    }
+    if (state.animationEnabled && state.phases.length > 1) {
+      const kfTime = getPhaseStartTimeSec(state.phases, state.activePhaseIndex);
+      if (Math.abs(state.playback.currentTimeSec - kfTime) > 0.02) {
+        state.setPlayback({ currentTimeSec: kfTime });
+      }
+    }
+  }, []);
+
   const handleToggleDefense = () => {
+    pauseIfPlaying();
     const next = defenseMode === 'zonal' ? 'man' : 'zonal';
     applyDefenseMode(next);
   };
-
-  const pauseIfPlaying = useCallback(() => {
-    if (usePlayStore.getState().playback.isPlaying) {
-      usePlayStore.getState().setPlayback({ isPlaying: false });
-    }
-  }, []);
 
   const clearHoldTimer = useCallback(() => {
     if (holdTimerRef.current !== null) {
@@ -405,7 +434,7 @@ export function TacticalStage() {
             ball={phase.ball}
             vectors={phase.vectors}
             zones={phase.zones}
-            ghostTrails={ghostTrails}
+            onionSkins={onionSkins}
             transform={transform}
             activeTool={activeTool}
             selectedId={selectedEntityId}
@@ -442,8 +471,11 @@ export function TacticalStage() {
 
       {animationEnabled && (
         <div className="pointer-events-none absolute top-2 right-2.5">
-          <span className="tabular-mono text-[10px] font-semibold tracking-[0.04em] px-2 py-0.5 rounded-[6px] bg-[rgba(22,27,32,0.88)] text-[#B8DF3E] border border-[rgba(184,223,62,0.35)]">
-            {phaseNum} / {totalPhases}
+          <span
+            id="timestamp-hud-badge"
+            className="tabular-mono text-[10px] font-semibold tracking-[0.04em] px-2 py-0.5 rounded-[6px] bg-[rgba(22,27,32,0.88)] text-[#B8DF3E] border border-[rgba(184,223,62,0.35)]"
+          >
+            {timestampBadge}
           </span>
         </div>
       )}
