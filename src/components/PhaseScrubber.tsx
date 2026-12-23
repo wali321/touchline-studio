@@ -1,7 +1,7 @@
 import { Undo2, Redo2, Play, Pause, Plus } from 'lucide-react';
 import { useStore } from 'zustand';
 import { getPhaseStartTimeSec } from '../choreography/interpolation';
-import { usePlayStore } from '../store/usePlayStore';
+import { redoPlay, undoPlay, usePlayStore } from '../store/usePlayStore';
 
 function formatClock(seconds: number): string {
   const clamped = Math.max(0, seconds);
@@ -44,7 +44,7 @@ export function PhaseScrubber() {
           id="undo-btn"
           type="button"
           disabled={!canUndo}
-          onClick={() => usePlayStore.temporal.getState().undo()}
+          onClick={() => undoPlay()}
           aria-label="Undo last change"
           className="w-[44px] h-[44px] rounded-[12px] bg-[var(--color-surface-elevated)] border border-[var(--color-border)] text-[var(--color-primary)] flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-opacity"
         >
@@ -54,7 +54,7 @@ export function PhaseScrubber() {
           id="redo-btn"
           type="button"
           disabled={!canRedo}
-          onClick={() => usePlayStore.temporal.getState().redo()}
+          onClick={() => redoPlay()}
           aria-label="Redo change"
           className="w-[44px] h-[44px] rounded-[12px] bg-[var(--color-surface-elevated)] border border-[var(--color-border)] text-[var(--color-primary)] flex items-center justify-center disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-opacity"
         >

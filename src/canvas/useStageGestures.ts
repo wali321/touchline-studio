@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { usePlayStore } from '../store/usePlayStore';
+import { redoPlay, undoPlay, usePlayStore } from '../store/usePlayStore';
 
 interface GestureState {
   startTime: number;
@@ -100,12 +100,9 @@ export function useStageGestures(containerRef: React.RefObject<HTMLElement | nul
       gestureRef.current = null;
 
       if (!g.moved && elapsed < 260) {
-        const temporal = usePlayStore.temporal.getState();
-        if (g.maxTouches === 2 && temporal.pastStates.length > 0) {
-          temporal.undo();
+        if (g.maxTouches === 2 && undoPlay()) {
           usePlayStore.getState().setToast('Undo');
-        } else if (g.maxTouches === 3 && temporal.futureStates.length > 0) {
-          temporal.redo();
+        } else if (g.maxTouches === 3 && redoPlay()) {
           usePlayStore.getState().setToast('Redo');
         } else if (g.maxTouches >= 4) {
           usePlayStore.getState().toggleFullscreen();
@@ -148,9 +145,9 @@ export function useStageGestures(containerRef: React.RefObject<HTMLElement | nul
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
-          usePlayStore.temporal.getState().redo();
+          redoPlay();
         } else {
-          usePlayStore.temporal.getState().undo();
+          undoPlay();
         }
         return;
       }

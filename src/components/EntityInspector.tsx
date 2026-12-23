@@ -10,6 +10,12 @@ const VECTOR_KINDS: { id: VectorKind; label: string }[] = [
   { id: 'rebound', label: 'Rebound' },
 ];
 
+const ZONE_SIZES: { label: string; radius: number }[] = [
+  { label: 'Small', radius: 2.0 },
+  { label: 'Medium', radius: 3.3 },
+  { label: 'Large', radius: 4.8 },
+];
+
 export function EntityInspector() {
   const phases = usePlayStore((s) => s.phases);
   const activePhaseIndex = usePlayStore((s) => s.activePhaseIndex);
@@ -20,14 +26,16 @@ export function EntityInspector() {
   const deleteEntity = usePlayStore((s) => s.deleteEntity);
   const updateVector = usePlayStore((s) => s.updateVector);
   const deleteVector = usePlayStore((s) => s.deleteVector);
+  const updateZone = usePlayStore((s) => s.updateZone);
   const deleteZone = usePlayStore((s) => s.deleteZone);
 
-  const phase = phases[activePhaseIndex] ?? phases[0];
+  const safePhaseIndex = Math.max(0, Math.min(activePhaseIndex, phases.length - 1));
+  const phase = phases[safePhaseIndex] ?? phases[0];
 
   if (!selectedEntityId || !selectedKind) {
     return (
       <p className="text-[0.875rem] text-[var(--color-secondary)]">
-        Tap a player token, arrow, or target zone on the pitch to inspect or edit it.
+        Tap a player token, arrow, or target zone on the pitch to rename it, add instructions, or edit its style.
       </p>
     );
   }
@@ -63,10 +71,24 @@ export function EntityInspector() {
           </button>
         </div>
 
+        <label className="flex flex-col gap-1 text-[11px] font-semibold text-[var(--color-secondary)]">
+          Player Name
+          <input
+            id="entity-name-input"
+            type="text"
+            maxLength={14}
+            placeholder="e.g. Saka, Haaland, Curry"
+            value={entity.name ?? ''}
+            onChange={(e) => updateEntity(entity.id, { name: e.target.value })}
+            className="h-[44px] px-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[var(--color-primary)] text-[14px] font-semibold focus:outline-none focus:ring-1 focus:ring-[var(--color-tertiary)]"
+          />
+        </label>
+
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1 text-[11px] font-semibold text-[var(--color-secondary)]">
             Jersey #
             <input
+              id="entity-number-input"
               type="text"
               maxLength={3}
               value={entity.number}
@@ -77,6 +99,7 @@ export function EntityInspector() {
           <label className="flex flex-col gap-1 text-[11px] font-semibold text-[var(--color-secondary)]">
             Role Tag
             <input
+              id="entity-role-input"
               type="text"
               maxLength={4}
               placeholder="ST / CB"
@@ -86,6 +109,22 @@ export function EntityInspector() {
             />
           </label>
         </div>
+
+        <label className="flex flex-col gap-1 text-[11px] font-semibold text-[var(--color-secondary)]">
+          Player Instruction
+          <textarea
+            id="entity-instruction-input"
+            rows={2}
+            placeholder="e.g. Screen #06 then attack near post"
+            value={entity.instruction ?? ''}
+            onChange={(e) => updateEntity(entity.id, { instruction: e.target.value })}
+            className="p-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[var(--color-primary)] text-[0.875rem] leading-[1.4] focus:outline-none focus:ring-1 focus:ring-[var(--color-tertiary)] resize-none"
+          />
+        </label>
+
+        <p className="text-[11px] text-[var(--color-secondary)]">
+          Name, jersey #, role, and instruction sync across every phase.
+        </p>
 
         <button
           id="delete-selected-btn"
@@ -103,6 +142,8 @@ export function EntityInspector() {
   if (selectedKind === 'vector') {
     const vector = phase.vectors.find((v) => v.id === selectedEntityId);
     if (!vector) return null;
+
+    const canCurve = vector.kind === 'pass' || vector.kind === 'run';
 
     return (
       <div className="flex flex-col gap-3">
@@ -123,6 +164,23 @@ export function EntityInspector() {
           ))}
         </div>
 
+        {canCurve && (
+          <button
+            id="vector-curve-toggle"
+            type="button"
+            aria-pressed={Boolean(vector.curved)}
+            onClick={() => updateVector(vector.id, { curved: !vector.curved })}
+            className={`min-h-[44px] px-3 rounded-[12px] border flex items-center justify-between text-[0.8125rem] font-semibold cursor-pointer ${
+              vector.curved
+                ? 'bg-[var(--color-tertiary)] text-[var(--color-on-tertiary)] border-[var(--color-tertiary)]'
+                : 'bg-[var(--color-surface-elevated)] text-[var(--color-primary)] border-[var(--color-border)]'
+            }`}
+          >
+            <span>Line Shape</span>
+            <span className="tabular-mono text-[11px]">{vector.curved ? 'CURVED' : 'STRAIGHT'}</span>
+          </button>
+        )}
+
         <button
           id="delete-selected-btn"
           type="button"
@@ -136,11 +194,50 @@ export function EntityInspector() {
     );
   }
 
+  const zone = phase.zones.find((z) => z.id === selectedEntityId);
+  if (!zone) return null;
+
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[0.875rem] text-[var(--color-secondary)]">
-        Target delivery zone selected.
+      <label className="flex flex-col gap-1 text-[11px] font-semibold text-[var(--color-secondary)]">
+        Zone Label
+        <input
+          id="zone-label-input"
+          type="text"
+          maxLength={6}
+          placeholder="NP / FP / 3PT"
+          value={zone.label ?? ''}
+          onChange={(e) => updateZone(zone.id, { label: e.target.value.toUpperCase() })}
+          className="h-[44px] px-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[var(--color-primary)] tabular-mono text-[14px] font-semibold focus:outline-none focus:ring-1 focus:ring-[var(--color-tertiary)]"
+        />
+      </label>
+
+      {zone.shape === 'circle' && (
+        <div className="grid grid-cols-3 gap-2">
+          {ZONE_SIZES.map((s) => {
+            const active = Math.abs((zone.radius ?? 3.3) - s.radius) < 0.6;
+            return (
+              <button
+                key={s.label}
+                type="button"
+                onClick={() => updateZone(zone.id, { radius: s.radius })}
+                className={`min-h-[44px] rounded-[12px] border text-[12px] font-semibold cursor-pointer ${
+                  active
+                    ? 'bg-[var(--color-tertiary)] text-[var(--color-on-tertiary)] border-[var(--color-tertiary)]'
+                    : 'bg-[var(--color-surface-elevated)] text-[var(--color-primary)] border-[var(--color-border)]'
+                }`}
+              >
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <p className="text-[11px] text-[var(--color-secondary)]">
+        Drag the zone directly on the pitch in Move mode.
       </p>
+
       <button
         id="delete-selected-btn"
         type="button"

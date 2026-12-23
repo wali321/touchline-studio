@@ -1,4 +1,4 @@
-import type { CustomTurfConfig, SportPresetKey } from '../types/play';
+import type { ChoreographyPhase, CustomTurfConfig, SportPresetKey } from '../types/play';
 
 export type SurfaceKind = 'grass' | 'turf' | 'futsal' | 'court';
 
@@ -544,4 +544,87 @@ export function canvasToMeters(
     x: (xPx - tx.originX) / tx.scale,
     y: (yPx - tx.originY) / tx.scale,
   };
+}
+
+/**
+ * Clamps a real-world coordinate inside the pitch plus its run-off apron.
+ */
+export function clampToPitchApron(
+  x: number,
+  y: number,
+  spec: PitchSpec
+): { x: number; y: number } {
+  const safeX = Number.isFinite(x) ? x : spec.widthMeters / 2;
+  const safeY = Number.isFinite(y) ? y : spec.lengthMeters / 2;
+  return {
+    x: clamp(safeX, -spec.apronMeters, spec.widthMeters + spec.apronMeters),
+    y: clamp(safeY, -spec.apronMeters, spec.lengthMeters + spec.apronMeters),
+  };
+}
+
+/**
+ * Proportionally rescales every phase's entities, ball, vectors, and zones when
+ * switching between any two playground/court dimensions so nothing falls off-screen.
+ */
+export function rescalePhasesToPitch(
+  phases: ChoreographyPhase[],
+  oldSpec: PitchSpec,
+  newSpec: PitchSpec
+): ChoreographyPhase[] {
+  const oldW = Math.max(oldSpec.widthMeters, 1);
+  const oldL = Math.max(oldSpec.lengthMeters, 1);
+  const newW = Math.max(newSpec.widthMeters, 1);
+  const newL = Math.max(newSpec.lengthMeters, 1);
+  const sx = newW / oldW;
+  const sy = newL / oldL;
+  const sr = (sx + sy) / 2;
+
+  const padX = Math.min(0.6, newW * 0.05);
+  const padY = Math.min(0.6, newL * 0.05);
+
+  const mapX = (x: number) => clamp((Number.isFinite(x) ? x : oldW / 2) * sx, padX, newW - padX);
+  const mapY = (y: number) => clamp((Number.isFinite(y) ? y : oldL / 2) * sy, padY, newL - padY);
+  const mapApronX = (x: number) =>
+    clamp((Number.isFinite(x) ? x : oldW / 2) * sx, -newSpec.apronMeters, newW + newSpec.apronMeters);
+  const mapApronY = (y: number) =>
+    clamp((Number.isFinite(y) ? y : oldL / 2) * sy, -newSpec.apronMeters, newL + newSpec.apronMeters);
+
+  const maxZoneR = Math.min(newW, newL) * 0.25;
+
+  return phases.map((phase) => ({
+    ...phase,
+    entities: phase.entities.map((e) => ({
+      ...e,
+      x: mapX(e.x),
+      y: mapY(e.y),
+    })),
+    ball: {
+      x: mapX(phase.ball.x),
+      y: mapY(phase.ball.y),
+    },
+    vectors: phase.vectors.map((v) => {
+      const nextPts: number[] = [];
+      for (let i = 0; i + 1 < v.points.length; i += 2) {
+        nextPts.push(mapApronX(v.points[i]), mapApronY(v.points[i + 1]));
+      }
+      return {
+        ...v,
+        points: nextPts,
+      };
+    }),
+    zones: phase.zones.map((z) => {
+      const nextPts: number[] = [];
+      for (let i = 0; i + 1 < z.points.length; i += 2) {
+        nextPts.push(mapX(z.points[i]), mapY(z.points[i + 1]));
+      }
+      return {
+        ...z,
+        points: nextPts,
+        radius:
+          z.radius !== undefined
+            ? clamp((Number.isFinite(z.radius) ? z.radius : 2.5) * sr, 1.0, maxZoneR)
+            : undefined,
+      };
+    }),
+  }));
 }

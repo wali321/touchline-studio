@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Stage } from 'react-konva';
 import type Konva from 'konva';
-import { Maximize2, Minimize2, Scan, SlidersHorizontal } from 'lucide-react';
+import { Maximize2, Minimize2, Pencil, Scan } from 'lucide-react';
 import {
   computeGhostTrails,
   getTotalDurationSec,
@@ -21,6 +21,12 @@ import { snapQuickShape, type Point2D } from './quickShape';
 import { useStageGestures } from './useStageGestures';
 
 let drawCounter = 1;
+let stageExporter: (() => string | null) | null = null;
+
+/** Exports the currently mounted Konva stage as a crisp 2× PNG data URL. */
+export function exportCurrentStagePng(): string | null {
+  return stageExporter ? stageExporter() : null;
+}
 
 export function TacticalStage() {
   const containerRef = useRef<HTMLElement | null>(null);
@@ -41,6 +47,7 @@ export function TacticalStage() {
   const activeVectorKind = usePlayStore((s) => s.activeVectorKind);
   const activeZoneSubTool = usePlayStore((s) => s.activeZoneSubTool);
   const selectedEntityId = usePlayStore((s) => s.selectedEntityId);
+  const selectedKind = usePlayStore((s) => s.selectedKind);
   const isFullscreen = usePlayStore((s) => s.isFullscreen);
   const stageViewport = usePlayStore((s) => s.stageViewport);
   const playback = usePlayStore((s) => s.playback);
@@ -52,6 +59,7 @@ export function TacticalStage() {
   const applyDefenseMode = usePlayStore((s) => s.applyDefenseMode);
   const moveEntity = usePlayStore((s) => s.moveEntity);
   const moveBall = usePlayStore((s) => s.moveBall);
+  const moveZone = usePlayStore((s) => s.moveZone);
   const addEntity = usePlayStore((s) => s.addEntity);
   const addVector = usePlayStore((s) => s.addVector);
   const addZone = usePlayStore((s) => s.addZone);
@@ -59,6 +67,22 @@ export function TacticalStage() {
   const resetStageViewport = usePlayStore((s) => s.resetStageViewport);
 
   useStageGestures(containerRef);
+
+  // Register PNG exporter callback for Share drawer
+  useEffect(() => {
+    stageExporter = () => {
+      const stage = stageRef.current;
+      if (!stage) return null;
+      try {
+        return stage.toDataURL({ pixelRatio: 2, mimeType: 'image/png' });
+      } catch {
+        return null;
+      }
+    };
+    return () => {
+      stageExporter = null;
+    };
+  }, []);
 
   // Smooth 60fps requestAnimationFrame playback loop (UI state only, never enters zundo history)
   useEffect(() => {
@@ -127,7 +151,8 @@ export function TacticalStage() {
     [spec, size.width, size.height, paddingPx]
   );
 
-  const staticPhase = phases[activePhaseIndex] ?? phases[0];
+  const safePhaseIndex = Math.max(0, Math.min(activePhaseIndex, phases.length - 1));
+  const staticPhase = phases[safePhaseIndex] ?? phases[0];
   const sampledFrame = useMemo(() => {
     if (!playback.isPlaying) return null;
     return samplePlaybackFrame(phases, playback.currentTimeSec);
@@ -145,11 +170,11 @@ export function TacticalStage() {
     : staticPhase;
 
   const ghostTrails = useMemo(
-    () => (playback.isPlaying ? [] : computeGhostTrails(phases, activePhaseIndex)),
-    [playback.isPlaying, phases, activePhaseIndex]
+    () => (playback.isPlaying ? [] : computeGhostTrails(phases, safePhaseIndex)),
+    [playback.isPlaying, phases, safePhaseIndex]
   );
 
-  const displayPhaseIndex = sampledFrame ? sampledFrame.activePhaseIndex : activePhaseIndex;
+  const displayPhaseIndex = sampledFrame ? sampledFrame.activePhaseIndex : safePhaseIndex;
   const phaseNum = String(displayPhaseIndex + 1).padStart(2, '0');
   const totalPhases = String(phases.length).padStart(2, '0');
 
@@ -163,6 +188,12 @@ export function TacticalStage() {
     const next = defenseMode === 'zonal' ? 'man' : 'zonal';
     applyDefenseMode(next);
   };
+
+  const pauseIfPlaying = useCallback(() => {
+    if (usePlayStore.getState().playback.isPlaying) {
+      usePlayStore.getState().setPlayback({ isPlaying: false });
+    }
+  }, []);
 
   const clearHoldTimer = useCallback(() => {
     if (holdTimerRef.current !== null) {
@@ -202,6 +233,8 @@ export function TacticalStage() {
       return;
     }
 
+    pauseIfPlaying();
+
     if (activeTool === 'zone') {
       if (activeZoneSubTool === 'add-home') {
         addEntity('home', meters.x, meters.y);
@@ -213,7 +246,7 @@ export function TacticalStage() {
           id: `zone-${Date.now()}-${drawCounter}`,
           shape: 'circle',
           points: [meters.x, meters.y],
-          radius: Math.max(2.2, spec.widthMeters * 0.055),
+          radius: Math.max(1.8, Math.min(3.8, spec.widthMeters * 0.065)),
         });
       }
       return;
@@ -317,6 +350,29 @@ export function TacticalStage() {
     setSelectedEntity(id, kind);
   };
 
+  const handleInspect = (id: string, kind: 'entity' | 'vector' | 'zone') => {
+    setSelectedEntity(id, kind);
+    setActiveDrawer('inspector');
+  };
+
+  // Determine clear label for the Edit button when an item is selected
+  const selectedEntity =
+    selectedKind === 'entity'
+      ? staticPhase.entities.find((e) => e.id === selectedEntityId)
+      : undefined;
+  const hasValidSelection = Boolean(
+    selectedEntityId &&
+      !isFullscreen &&
+      (selectedEntity ||
+        staticPhase.vectors.some((v) => v.id === selectedEntityId) ||
+        staticPhase.zones.some((z) => z.id === selectedEntityId))
+  );
+  const inspectLabel = selectedEntity
+    ? `Edit ${selectedEntity.name?.trim() || `#${selectedEntity.number}`}`
+    : selectedKind === 'vector'
+      ? 'Edit Arrow'
+      : 'Edit Zone';
+
   return (
     <main
       ref={containerRef}
@@ -352,8 +408,11 @@ export function TacticalStage() {
             drawingPreviewPx={drawingPreviewPx}
             drawingSnapped={drawingSnapped}
             onSelect={handleSelect}
+            onInspect={handleInspect}
+            onPausePlayback={pauseIfPlaying}
             onMoveEntity={moveEntity}
             onMoveBall={moveBall}
+            onMoveZone={moveZone}
             onLoupeUpdate={setLoupe}
           />
         </Stage>
@@ -383,14 +442,22 @@ export function TacticalStage() {
         </span>
       </div>
 
-      {/* Compact Coaching Cue Pill (pointer-events-none, sits cleanly above bottom controls) */}
-      {phase.note.trim().length > 0 && (
-        <div
+      {/* Clickable Phase Instruction Cue Pill (taps open PHASE TIMING & instructions editor) */}
+      {!isFullscreen && (
+        <button
           id="coaching-cue-pill"
-          className="pointer-events-none absolute bottom-[62px] left-1/2 -translate-x-1/2 max-w-[92%] px-3 py-1.5 rounded-[10px] bg-[rgba(22,27,32,0.9)] border border-[#2B343E] text-[#F4F5F0] text-[11px] leading-[1.3] font-medium text-center"
+          type="button"
+          onClick={() => setActiveDrawer('phase')}
+          aria-label="Edit phase instructions and timing"
+          className="absolute bottom-[62px] left-1/2 -translate-x-1/2 z-20 max-w-[92%] min-h-[36px] px-3 py-1.5 rounded-[10px] bg-[rgba(22,27,32,0.92)] border border-[#2B343E] hover:border-[#B8DF3E] text-[#F4F5F0] text-[11px] leading-[1.3] font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
         >
-          {phase.note}
-        </div>
+          <span className="text-center">
+            {phase.note.trim().length > 0
+              ? phase.note
+              : 'Tap to add phase instructions...'}
+          </span>
+          <Pencil className="w-3 h-3 shrink-0 text-[#9AA4B0]" strokeWidth={1.75} aria-hidden="true" />
+        </button>
       )}
 
       {/* Bottom-left accessible Speed + Man/Zonal Defense toggles */}
@@ -421,22 +488,19 @@ export function TacticalStage() {
         </div>
       )}
 
-      {/* Visible 48×48px single-tap gesture equivalents (Inspect, Fit Reset, Fullscreen) */}
+      {/* Visible 48×48px single-tap gesture equivalents (Edit Selected, Fit Reset, Fullscreen) */}
       <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-2">
-        {selectedEntityId &&
-          !isFullscreen &&
-          (phase.entities.some((e) => e.id === selectedEntityId) ||
-            phase.vectors.some((v) => v.id === selectedEntityId) ||
-            phase.zones.some((z) => z.id === selectedEntityId)) && (
+        {hasValidSelection && (
           <button
             id="inspect-selected-btn"
             type="button"
             onClick={() => setActiveDrawer('inspector')}
-            aria-label="Inspect selected item"
-            title="Inspect selected item"
-            className="w-[48px] h-[48px] rounded-[12px] border border-[#B8DF3E] bg-[rgba(22,27,32,0.92)] text-[#B8DF3E] flex items-center justify-center cursor-pointer"
+            aria-label={inspectLabel}
+            title={inspectLabel}
+            className="min-w-[48px] h-[48px] px-3 rounded-[12px] border border-[#B8DF3E] bg-[rgba(22,27,32,0.94)] text-[#B8DF3E] text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer max-w-[132px] truncate"
           >
-            <SlidersHorizontal className="w-[18px] h-[18px]" strokeWidth={1.75} aria-hidden="true" />
+            <Pencil className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <span className="truncate">{inspectLabel}</span>
           </button>
         )}
         <button

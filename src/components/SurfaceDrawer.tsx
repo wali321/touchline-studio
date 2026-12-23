@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PRESET_META_LIST } from '../types/play';
 import { usePlayStore } from '../store/usePlayStore';
 
@@ -8,10 +8,17 @@ export function SurfaceDrawer() {
   const setPreset = usePlayStore((s) => s.setPreset);
   const setCustomTurf = usePlayStore((s) => s.setCustomTurf);
   const setActiveDrawer = usePlayStore((s) => s.setActiveDrawer);
+  const setToast = usePlayStore((s) => s.setToast);
 
   const [turfW, setTurfW] = useState(String(customTurf.widthMeters));
   const [turfL, setTurfL] = useState(String(customTurf.lengthMeters));
   const [walls, setWalls] = useState(customTurf.reboundWalls);
+
+  useEffect(() => {
+    setTurfW(String(customTurf.widthMeters));
+    setTurfL(String(customTurf.lengthMeters));
+    setWalls(customTurf.reboundWalls);
+  }, [customTurf.widthMeters, customTurf.lengthMeters, customTurf.reboundWalls]);
 
   const handleApplyCustomTurf = () => {
     const parsedW = Math.max(10, Math.min(90, Number(turfW) || 25));
@@ -19,11 +26,15 @@ export function SurfaceDrawer() {
     setTurfW(String(parsedW));
     setTurfL(String(parsedL));
     setCustomTurf({ widthMeters: parsedW, lengthMeters: parsedL, reboundWalls: walls });
+    setToast(`Rescaled to ${parsedW}×${parsedL}M turf`);
     setActiveDrawer(null);
   };
 
   return (
     <div className="flex flex-col gap-2">
+      <p className="text-[12px] text-[var(--color-secondary)] pb-1">
+        Players, ball, arrows, and zones auto-scale to fit the new surface.
+      </p>
       {PRESET_META_LIST.map((item) => {
         const selected = item.key === preset;
         return (
@@ -33,6 +44,7 @@ export function SurfaceDrawer() {
             type="button"
             onClick={() => {
               setPreset(item.key);
+              setToast(`Switched to ${item.shortLabel}`);
               setActiveDrawer(null);
             }}
             className={`min-h-[48px] px-3 rounded-[12px] border flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${

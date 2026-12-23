@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { temporal } from 'zundo';
 import { applyDefenseShape } from '../choreography/interpolation';
-import { getPitchSpec } from '../geometry/pitches';
+import { clampToPitchApron, getPitchSpec, rescalePhasesToPitch } from '../geometry/pitches';
 import { STARTER_TEMPLATES } from '../templates/starterTemplates';
 import type {
   AnnotationNote,
@@ -48,6 +48,10 @@ export interface PlayUIState {
   toast: ToastMessage | null;
 }
 
+export type EntityMetadataPatch = Partial<
+  Pick<PlayerToken, 'number' | 'name' | 'role' | 'team' | 'instruction'>
+>;
+
 export interface PlayStoreActions {
   // Tactical document mutations (recorded in zundo history via partialize)
   setTitle: (title: string) => void;
@@ -61,15 +65,19 @@ export interface PlayStoreActions {
   updatePhaseDuration: (phaseIndex: number, durationSec: number) => void;
   applyDefenseMode: (mode: DefenseMode) => void;
   loadTemplate: (doc: TacticalDocumentState) => void;
+  createBlankPlay: () => void;
   moveEntity: (id: string, x: number, y: number) => void;
-  updateEntity: (id: string, patch: Partial<Pick<PlayerToken, 'number' | 'role' | 'team'>>) => void;
+  updateEntity: (id: string, patch: EntityMetadataPatch) => void;
   addEntity: (team: 'home' | 'away', x: number, y: number) => string;
   deleteEntity: (id: string) => void;
   moveBall: (x: number, y: number) => void;
   addVector: (vector: TacticalVector) => void;
   updateVector: (id: string, patch: Partial<Pick<TacticalVector, 'kind' | 'curved'>>) => void;
   deleteVector: (id: string) => void;
+  clearPhaseVectors: () => void;
   addZone: (zone: DeliveryZone) => void;
+  moveZone: (id: string, x: number, y: number) => void;
+  updateZone: (id: string, patch: Partial<Pick<DeliveryZone, 'label' | 'radius'>>) => void;
   deleteZone: (id: string) => void;
   resetDocument: (doc: TacticalDocumentState) => void;
 
@@ -133,6 +141,23 @@ function updateActivePhase(
   return phases.map((phase, idx) => (idx === safeIdx ? updater(phase) : phase));
 }
 
+function synthesizeControlPoint(points: number[]): number[] {
+  if (points.length < 4) return points;
+  const x1 = points[0];
+  const y1 = points[1];
+  const x2 = points[points.length - 2];
+  const y2 = points[points.length - 1];
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  const offset = len > 0.5 ? Math.min(Math.max(len * 0.25, 1.5), 8) : 2;
+  const nx = len > 1e-6 ? -dy / len : 0;
+  const ny = len > 1e-6 ? dx / len : -1;
+  const midX = (x1 + x2) / 2 + nx * offset;
+  const midY = (y1 + y2) / 2 + ny * offset;
+  return [x1, y1, midX, midY, x2, y2];
+}
+
 export const usePlayStore = create<PlayStoreState>()(
   temporal(
     (set, get) => ({
@@ -161,8 +186,38 @@ export const usePlayStore = create<PlayStoreState>()(
 
       // Tactical document mutations
       setTitle: (title) => set({ title }),
-      setPreset: (preset) => set({ preset }),
-      setCustomTurf: (customTurf) => set({ customTurf, preset: 'custom-turf' }),
+      setPreset: (preset) => {
+        const state = get();
+        if (preset === state.preset) return;
+        const oldSpec = getPitchSpec(state.preset, state.customTurf);
+        const newSpec = getPitchSpec(preset, state.customTurf);
+        const nextPhases = rescalePhasesToPitch(state.phases, oldSpec, newSpec);
+        set({
+          preset,
+          phases: nextPhases,
+          entities: (nextPhases[0]?.entities ?? []).map((e) => ({ ...e })),
+          stageViewport: DEFAULT_VIEWPORT,
+          selectedEntityId: null,
+          selectedKind: null,
+          playback: { ...state.playback, isPlaying: false, currentTimeSec: 0 },
+        });
+      },
+      setCustomTurf: (customTurf) => {
+        const state = get();
+        const oldSpec = getPitchSpec(state.preset, state.customTurf);
+        const newSpec = getPitchSpec('custom-turf', customTurf);
+        const nextPhases = rescalePhasesToPitch(state.phases, oldSpec, newSpec);
+        set({
+          customTurf,
+          preset: 'custom-turf',
+          phases: nextPhases,
+          entities: (nextPhases[0]?.entities ?? []).map((e) => ({ ...e })),
+          stageViewport: DEFAULT_VIEWPORT,
+          selectedEntityId: null,
+          selectedKind: null,
+          playback: { ...state.playback, isPlaying: false, currentTimeSec: 0 },
+        });
+      },
       setEntities: (entities) => set({ entities }),
       setAnnotations: (annotations) => set({ annotations }),
       addPhase: () => {
@@ -222,58 +277,122 @@ export const usePlayStore = create<PlayStoreState>()(
           selectedEntityId: null,
           selectedKind: null,
           defenseMode: 'zonal',
+          stageViewport: DEFAULT_VIEWPORT,
           playback: { ...get().playback, isPlaying: false, currentTimeSec: 0 },
           activeDrawer: null,
         });
       },
+      createBlankPlay: () => {
+        const state = get();
+        const spec = getPitchSpec(state.preset, state.customTurf);
+        const w = spec.widthMeters;
+        const l = spec.lengthMeters;
+        const starterEntities: PlayerToken[] = [
+          { id: 'home-1', team: 'home', number: '09', role: 'ST', x: w * 0.5, y: l * 0.36 },
+          { id: 'home-2', team: 'home', number: '07', role: 'RW', x: w * 0.72, y: l * 0.42 },
+          { id: 'home-3', team: 'home', number: '10', role: 'AM', x: w * 0.28, y: l * 0.42 },
+          { id: 'away-1', team: 'away', number: '01', role: 'GK', x: w * 0.5, y: Math.max(1.4, l * 0.08) },
+          { id: 'away-2', team: 'away', number: '04', role: 'CB', x: w * 0.38, y: l * 0.2 },
+          { id: 'away-3', team: 'away', number: '05', role: 'CB', x: w * 0.62, y: l * 0.2 },
+        ];
+        const phase: ChoreographyPhase = {
+          id: `phase-${Date.now()}-1`,
+          label: 'P1',
+          durationSec: 1.8,
+          note: '',
+          entities: starterEntities,
+          ball: { x: w * 0.5, y: l * 0.5 },
+          vectors: [],
+          zones: [],
+        };
+        set({
+          title: 'NEW PLAY',
+          entities: starterEntities.map((e) => ({ ...e })),
+          phases: [phase],
+          annotations: [],
+          activePhaseIndex: 0,
+          selectedEntityId: null,
+          selectedKind: null,
+          activeDrawer: null,
+          defenseMode: 'zonal',
+          stageViewport: DEFAULT_VIEWPORT,
+          playback: { ...state.playback, isPlaying: false, currentTimeSec: 0 },
+        });
+      },
       moveEntity: (id, x, y) =>
-        set((state) => ({
-          phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
-            ...phase,
-            entities: phase.entities.map((e) => (e.id === id ? { ...e, x, y } : e)),
-          })),
-        })),
+        set((state) => {
+          const spec = getPitchSpec(state.preset, state.customTurf);
+          const clamped = clampToPitchApron(x, y, spec);
+          return {
+            phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
+              ...phase,
+              entities: phase.entities.map((e) =>
+                e.id === id ? { ...e, x: clamped.x, y: clamped.y } : e
+              ),
+            })),
+          };
+        }),
       updateEntity: (id, patch) =>
-        set((state) => ({
-          phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
+        set((state) => {
+          const nextPhases = state.phases.map((phase) => ({
             ...phase,
             entities: phase.entities.map((e) => (e.id === id ? { ...e, ...patch } : e)),
-          })),
-        })),
+          }));
+          return {
+            phases: nextPhases,
+            entities: (nextPhases[0]?.entities ?? state.entities).map((e) => ({ ...e })),
+          };
+        }),
       addEntity: (team, x, y) => {
         entityCounter += 1;
-        const phase = get().phases[get().activePhaseIndex] ?? INITIAL_PHASE;
+        const state = get();
+        const spec = getPitchSpec(state.preset, state.customTurf);
+        const clamped = clampToPitchApron(x, y, spec);
+        const phase = state.phases[Math.min(state.activePhaseIndex, state.phases.length - 1)] ?? INITIAL_PHASE;
         const teamCount = phase.entities.filter((e) => e.team === team).length;
         const num = String(teamCount + 1).padStart(2, '0');
-        const id = `${team}-${entityCounter}`;
-        const token: PlayerToken = { id, team, number: num, x, y };
-        set((state) => ({
-          phases: updateActivePhase(state.phases, state.activePhaseIndex, (p) => ({
-            ...p,
-            entities: [...p.entities, token],
-          })),
+        const id = `${team}-${Date.now()}-${entityCounter}`;
+        const token: PlayerToken = { id, team, number: num, x: clamped.x, y: clamped.y };
+        const nextPhases = state.phases.map((p) => ({
+          ...p,
+          entities: [...p.entities, { ...token }],
+        }));
+        set({
+          phases: nextPhases,
+          entities: (nextPhases[0]?.entities ?? []).map((e) => ({ ...e })),
           selectedEntityId: id,
           selectedKind: 'entity',
-        }));
+        });
         return id;
       },
       deleteEntity: (id) =>
-        set((state) => ({
-          phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
+        set((state) => {
+          const nextPhases = state.phases.map((phase) => ({
             ...phase,
             entities: phase.entities.filter((e) => e.id !== id),
-          })),
-          selectedEntityId: state.selectedEntityId === id ? null : state.selectedEntityId,
-          selectedKind: state.selectedEntityId === id ? null : state.selectedKind,
-          activeDrawer: state.selectedEntityId === id && state.activeDrawer === 'inspector' ? null : state.activeDrawer,
-        })),
+          }));
+          return {
+            phases: nextPhases,
+            entities: (nextPhases[0]?.entities ?? []).map((e) => ({ ...e })),
+            selectedEntityId: state.selectedEntityId === id ? null : state.selectedEntityId,
+            selectedKind: state.selectedEntityId === id ? null : state.selectedKind,
+            activeDrawer:
+              state.selectedEntityId === id && state.activeDrawer === 'inspector'
+                ? null
+                : state.activeDrawer,
+          };
+        }),
       moveBall: (x, y) =>
-        set((state) => ({
-          phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
-            ...phase,
-            ball: { x, y },
-          })),
-        })),
+        set((state) => {
+          const spec = getPitchSpec(state.preset, state.customTurf);
+          const clamped = clampToPitchApron(x, y, spec);
+          return {
+            phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
+              ...phase,
+              ball: { x: clamped.x, y: clamped.y },
+            })),
+          };
+        }),
       addVector: (vector) =>
         set((state) => ({
           phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
@@ -287,7 +406,48 @@ export const usePlayStore = create<PlayStoreState>()(
         set((state) => ({
           phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
             ...phase,
-            vectors: phase.vectors.map((v) => (v.id === id ? { ...v, ...patch } : v)),
+            vectors: phase.vectors.map((v) => {
+              if (v.id !== id) return v;
+              const nextKind = patch.kind ?? v.kind;
+              const wantsCurved = patch.curved ?? (nextKind === 'rebound' ? false : v.curved);
+              let nextPoints = [...v.points];
+              let nextCurved = Boolean(wantsCurved);
+
+              if (nextKind === 'rebound') {
+                nextCurved = false;
+                if (nextPoints.length < 6) {
+                  nextPoints = synthesizeControlPoint(nextPoints);
+                }
+              } else if (nextKind === 'screen') {
+                nextCurved = false;
+                if (nextPoints.length >= 6) {
+                  nextPoints = [
+                    nextPoints[0],
+                    nextPoints[1],
+                    nextPoints[nextPoints.length - 2],
+                    nextPoints[nextPoints.length - 1],
+                  ];
+                }
+              } else if (nextCurved) {
+                if (nextPoints.length < 6) {
+                  nextPoints = synthesizeControlPoint(nextPoints);
+                }
+              } else if (nextPoints.length >= 6) {
+                nextPoints = [
+                  nextPoints[0],
+                  nextPoints[1],
+                  nextPoints[nextPoints.length - 2],
+                  nextPoints[nextPoints.length - 1],
+                ];
+              }
+
+              return {
+                ...v,
+                kind: nextKind,
+                curved: nextCurved,
+                points: nextPoints,
+              };
+            }),
           })),
         })),
       deleteVector: (id) =>
@@ -298,16 +458,67 @@ export const usePlayStore = create<PlayStoreState>()(
           })),
           selectedEntityId: state.selectedEntityId === id ? null : state.selectedEntityId,
           selectedKind: state.selectedEntityId === id ? null : state.selectedKind,
-          activeDrawer: state.selectedEntityId === id && state.activeDrawer === 'inspector' ? null : state.activeDrawer,
+          activeDrawer:
+            state.selectedEntityId === id && state.activeDrawer === 'inspector'
+              ? null
+              : state.activeDrawer,
         })),
-      addZone: (zone) =>
+      clearPhaseVectors: () =>
         set((state) => ({
           phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
             ...phase,
-            zones: [...phase.zones, zone],
+            vectors: [],
           })),
-          selectedEntityId: zone.id,
-          selectedKind: 'zone',
+          selectedEntityId: state.selectedKind === 'vector' ? null : state.selectedEntityId,
+          selectedKind: state.selectedKind === 'vector' ? null : state.selectedKind,
+        })),
+      addZone: (zone) =>
+        set((state) => {
+          const spec = getPitchSpec(state.preset, state.customTurf);
+          const nextPts = [...zone.points];
+          if (nextPts.length >= 2) {
+            const c = clampToPitchApron(nextPts[0], nextPts[1], spec);
+            nextPts[0] = c.x;
+            nextPts[1] = c.y;
+          }
+          return {
+            phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
+              ...phase,
+              zones: [...phase.zones, { ...zone, points: nextPts }],
+            })),
+            selectedEntityId: zone.id,
+            selectedKind: 'zone',
+          };
+        }),
+      moveZone: (id, x, y) =>
+        set((state) => {
+          const spec = getPitchSpec(state.preset, state.customTurf);
+          const clamped = clampToPitchApron(x, y, spec);
+          return {
+            phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
+              ...phase,
+              zones: phase.zones.map((z) => {
+                if (z.id !== id || z.points.length < 2) return z;
+                if (z.shape === 'circle') {
+                  return { ...z, points: [clamped.x, clamped.y] };
+                }
+                const dx = clamped.x - z.points[0];
+                const dy = clamped.y - z.points[1];
+                const shifted: number[] = [];
+                for (let i = 0; i + 1 < z.points.length; i += 2) {
+                  shifted.push(z.points[i] + dx, z.points[i + 1] + dy);
+                }
+                return { ...z, points: shifted };
+              }),
+            })),
+          };
+        }),
+      updateZone: (id, patch) =>
+        set((state) => ({
+          phases: updateActivePhase(state.phases, state.activePhaseIndex, (phase) => ({
+            ...phase,
+            zones: phase.zones.map((z) => (z.id === id ? { ...z, ...patch } : z)),
+          })),
         })),
       deleteZone: (id) =>
         set((state) => ({
@@ -317,11 +528,14 @@ export const usePlayStore = create<PlayStoreState>()(
           })),
           selectedEntityId: state.selectedEntityId === id ? null : state.selectedEntityId,
           selectedKind: state.selectedEntityId === id ? null : state.selectedKind,
-          activeDrawer: state.selectedEntityId === id && state.activeDrawer === 'inspector' ? null : state.activeDrawer,
+          activeDrawer:
+            state.selectedEntityId === id && state.activeDrawer === 'inspector'
+              ? null
+              : state.activeDrawer,
         })),
       resetDocument: (doc) =>
         set({
-          ...doc,
+          ...cloneDoc(doc),
           activePhaseIndex: 0,
           selectedEntityId: null,
           selectedKind: null,
@@ -390,3 +604,36 @@ export const usePlayStore = create<PlayStoreState>()(
     }
   )
 );
+
+/**
+ * Safely performs Undo while stopping playback and clamping activePhaseIndex
+ * so undoing addPhase() never leaves an out-of-bounds phase index.
+ */
+export function undoPlay(): boolean {
+  const temporal = usePlayStore.temporal.getState();
+  if (temporal.pastStates.length === 0) return false;
+  temporal.undo();
+  const s = usePlayStore.getState();
+  const clampedIdx = Math.max(0, Math.min(s.activePhaseIndex, s.phases.length - 1));
+  usePlayStore.setState({
+    activePhaseIndex: clampedIdx,
+    playback: { ...s.playback, isPlaying: false },
+  });
+  return true;
+}
+
+/**
+ * Safely performs Redo while stopping playback and clamping activePhaseIndex.
+ */
+export function redoPlay(): boolean {
+  const temporal = usePlayStore.temporal.getState();
+  if (temporal.futureStates.length === 0) return false;
+  temporal.redo();
+  const s = usePlayStore.getState();
+  const clampedIdx = Math.max(0, Math.min(s.activePhaseIndex, s.phases.length - 1));
+  usePlayStore.setState({
+    activePhaseIndex: clampedIdx,
+    playback: { ...s.playback, isPlaying: false },
+  });
+  return true;
+}

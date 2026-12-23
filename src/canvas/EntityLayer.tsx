@@ -27,8 +27,11 @@ interface EntityLayerProps {
   drawingPreviewPx: number[] | null;
   drawingSnapped: boolean;
   onSelect: (id: string | null, kind: 'entity' | 'vector' | 'zone' | null) => void;
+  onInspect: (id: string, kind: 'entity' | 'vector' | 'zone') => void;
+  onPausePlayback: () => void;
   onMoveEntity: (id: string, xMeters: number, yMeters: number) => void;
   onMoveBall: (xMeters: number, yMeters: number) => void;
+  onMoveZone: (id: string, xMeters: number, yMeters: number) => void;
   onLoupeUpdate: (loupe: ActiveDragLoupe | null) => void;
 }
 
@@ -61,11 +64,13 @@ function TacticalVectorShape({
   tx,
   isSelected,
   onSelect,
+  onInspect,
 }: {
   vector: TacticalVector;
   tx: ViewportTransform;
   isSelected: boolean;
   onSelect: () => void;
+  onInspect: () => void;
 }) {
   const pxPts: number[] = [];
   for (let i = 0; i < vector.points.length; i += 2) {
@@ -86,7 +91,7 @@ function TacticalVectorShape({
     const nx = -Math.sin(angle) * 9;
     const ny = Math.cos(angle) * 9;
     return (
-      <Group onClick={onSelect} onTap={onSelect}>
+      <Group onClick={onSelect} onTap={onSelect} onDblClick={onInspect} onDblTap={onInspect}>
         <Line
           points={[x1, y1, x2, y2]}
           stroke={color}
@@ -112,7 +117,7 @@ function TacticalVectorShape({
     const tx0 = wavy[wavy.length - 4] ?? start.x;
     const ty0 = wavy[wavy.length - 3] ?? start.y;
     return (
-      <Group onClick={onSelect} onTap={onSelect}>
+      <Group onClick={onSelect} onTap={onSelect} onDblClick={onInspect} onDblTap={onInspect}>
         <Line
           points={wavy}
           stroke={color}
@@ -138,7 +143,7 @@ function TacticalVectorShape({
     const x2 = pxPts[pxPts.length - 2];
     const y2 = pxPts[pxPts.length - 1];
     return (
-      <Group onClick={onSelect} onTap={onSelect}>
+      <Group onClick={onSelect} onTap={onSelect} onDblClick={onInspect} onDblTap={onInspect}>
         <Line
           points={pxPts}
           stroke={color}
@@ -171,7 +176,7 @@ function TacticalVectorShape({
     const [x0, y0, cx, cy, x1, y1] = pxPts;
     const dash = vector.kind === 'run' ? [7, 5] : undefined;
     return (
-      <Group onClick={onSelect} onTap={onSelect}>
+      <Group onClick={onSelect} onTap={onSelect} onDblClick={onInspect} onDblTap={onInspect}>
         <Shape
           stroke={color}
           strokeWidth={strokeWidth}
@@ -209,6 +214,8 @@ function TacticalVectorShape({
       lineCap="round"
       onClick={onSelect}
       onTap={onSelect}
+      onDblClick={onInspect}
+      onDblTap={onInspect}
     />
   );
 }
@@ -217,12 +224,20 @@ function DeliveryZoneShape({
   zone,
   tx,
   isSelected,
+  draggable,
   onSelect,
+  onInspect,
+  onDragStart,
+  onMoveZone,
 }: {
   zone: DeliveryZone;
   tx: ViewportTransform;
   isSelected: boolean;
+  draggable: boolean;
   onSelect: () => void;
+  onInspect: () => void;
+  onDragStart: () => void;
+  onMoveZone: (xMeters: number, yMeters: number) => void;
 }) {
   const stroke = isSelected ? '#B8DF3E' : '#E6AE35';
   const fill = isSelected ? 'rgba(184, 223, 62, 0.22)' : 'rgba(230, 174, 53, 0.20)';
@@ -231,10 +246,24 @@ function DeliveryZoneShape({
     const center = metersToCanvas(zone.points[0], zone.points[1], tx);
     const radiusPx = Math.max(16, (zone.radius ?? 3.2) * tx.scale);
     return (
-      <Group onClick={onSelect} onTap={onSelect}>
+      <Group
+        x={center.x}
+        y={center.y}
+        draggable={draggable}
+        onClick={onSelect}
+        onTap={onSelect}
+        onDblClick={onInspect}
+        onDblTap={onInspect}
+        onDragStart={() => {
+          onSelect();
+          onDragStart();
+        }}
+        onDragEnd={(e) => {
+          const next = canvasToMeters(e.target.x(), e.target.y(), tx);
+          onMoveZone(next.x, next.y);
+        }}
+      >
         <Circle
-          x={center.x}
-          y={center.y}
           radius={radiusPx}
           fill={fill}
           stroke={stroke}
@@ -243,9 +272,9 @@ function DeliveryZoneShape({
         />
         {zone.label && (
           <Text
-            x={center.x - 18}
-            y={center.y - 6}
-            width={36}
+            x={-24}
+            y={-6}
+            width={48}
             align="center"
             text={zone.label}
             fontFamily="JetBrains Mono"
@@ -276,6 +305,8 @@ function DeliveryZoneShape({
       dash={[6, 4]}
       onClick={onSelect}
       onTap={onSelect}
+      onDblClick={onInspect}
+      onDblTap={onInspect}
     />
   );
 }
@@ -299,8 +330,11 @@ export function EntityLayer({
   drawingPreviewPx,
   drawingSnapped,
   onSelect,
+  onInspect,
+  onPausePlayback,
   onMoveEntity,
   onMoveBall,
+  onMoveZone,
   onLoupeUpdate,
 }: EntityLayerProps) {
   const isMoveMode = activeTool === 'move';
@@ -385,9 +419,15 @@ export function EntityLayer({
           zone={zone}
           tx={transform}
           isSelected={selectedId === zone.id}
+          draggable={isMoveMode}
           onSelect={() => {
             if (isMoveMode) onSelect(zone.id, 'zone');
           }}
+          onInspect={() => {
+            if (isMoveMode) onInspect(zone.id, 'zone');
+          }}
+          onDragStart={onPausePlayback}
+          onMoveZone={(x, y) => onMoveZone(zone.id, x, y)}
         />
       ))}
 
@@ -401,6 +441,9 @@ export function EntityLayer({
           onSelect={() => {
             if (isMoveMode) onSelect(vector.id, 'vector');
           }}
+          onInspect={() => {
+            if (isMoveMode) onInspect(vector.id, 'vector');
+          }}
         />
       ))}
 
@@ -412,7 +455,11 @@ export function EntityLayer({
         const r = Math.max(9.5, Math.min(14.5, transform.scale * 1.9));
         const fontSize = Math.max(8.5, Math.min(11.5, r * 0.82));
         const ringR = r + 4;
-        const showRole = Boolean(entity.role && transform.scale >= 7.5);
+        const trimmedName = entity.name?.trim() ?? '';
+        const displayTag = trimmedName || entity.role?.trim() || '';
+        const tagFontSize = trimmedName ? 9.5 : 8.5;
+        const tagWidth = Math.max(36, Math.min(72, displayTag.length * 6.8 + 10));
+        const hasInstruction = Boolean(entity.instruction?.trim());
 
         return (
           <Group
@@ -426,7 +473,14 @@ export function EntityLayer({
             onTap={() => {
               if (isMoveMode) onSelect(entity.id, 'entity');
             }}
+            onDblClick={() => {
+              if (isMoveMode) onInspect(entity.id, 'entity');
+            }}
+            onDblTap={() => {
+              if (isMoveMode) onInspect(entity.id, 'entity');
+            }}
             onDragStart={(e) => {
+              onPausePlayback();
               onSelect(entity.id, 'entity');
               emitLoupe(
                 e,
@@ -508,19 +562,46 @@ export function EntityLayer({
               listening={false}
             />
 
-            {showRole && (
-              <Text
-                x={-18}
-                y={r + 2.5}
-                width={36}
-                align="center"
-                text={entity.role}
-                fontFamily="JetBrains Mono"
-                fontSize={9}
-                fontStyle="600"
-                fill="rgba(244, 245, 240, 0.9)"
+            {/* Small indicator dot when player has an individual instruction */}
+            {hasInstruction && (
+              <Circle
+                x={r * 0.85}
+                y={-r * 0.85}
+                radius={4}
+                fill="#B8DF3E"
+                stroke="#0E1114"
+                strokeWidth={1.25}
                 listening={false}
               />
+            )}
+
+            {/* Always-visible compact name/role label pill on both mobile and desktop */}
+            {displayTag && (
+              <Group y={r + 2.5} listening={false}>
+                {trimmedName && (
+                  <Rect
+                    x={-tagWidth / 2}
+                    y={0}
+                    width={tagWidth}
+                    height={13}
+                    cornerRadius={4}
+                    fill="rgba(14, 17, 20, 0.84)"
+                  />
+                )}
+                <Text
+                  x={-tagWidth / 2}
+                  y={trimmedName ? 1.5 : 0}
+                  width={tagWidth}
+                  align="center"
+                  text={displayTag}
+                  fontFamily="JetBrains Mono"
+                  fontSize={tagFontSize}
+                  fontStyle="600"
+                  fill={trimmedName ? '#F4F5F0' : 'rgba(244, 245, 240, 0.92)'}
+                  wrap="none"
+                  ellipsis
+                />
+              </Group>
             )}
           </Group>
         );
@@ -532,6 +613,7 @@ export function EntityLayer({
         y={ballPx.y}
         draggable={isMoveMode}
         onDragStart={(e) => {
+          onPausePlayback();
           emitLoupe(e, e.target.x(), e.target.y(), 'B', 'ball', '#E6AE35');
         }}
         onDragMove={(e) => {

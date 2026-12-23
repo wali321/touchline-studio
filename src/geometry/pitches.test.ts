@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   canvasToMeters,
+  clampToPitchApron,
   computeBasketballThreePointCornerY,
   computePenaltyArcIntersection,
   computeViewportTransform,
   getPitchSpec,
   metersToCanvas,
+  rescalePhasesToPitch,
 } from './pitches';
 import { PRESET_META_LIST } from '../types/play';
+import { STARTER_TEMPLATES } from '../templates/starterTemplates';
 
 const DEFAULT_CUSTOM_TURF = { widthMeters: 25, lengthMeters: 42, reboundWalls: true };
 
@@ -99,6 +102,51 @@ describe('parametric pitch geometry engine', () => {
       expect(spec.buildOutLineMeters).toBeDefined();
       expect(spec.buildOutLineMeters!).toBeGreaterThan(spec.penaltyBoxDepthMeters);
       expect(spec.buildOutLineMeters!).toBeLessThan(spec.lengthMeters / 2);
+    }
+  });
+
+  it('clamps coordinates safely inside pitch plus apron', () => {
+    const spec = getPitchSpec('basketball-fiba-half', DEFAULT_CUSTOM_TURF);
+    expect(clampToPitchApron(-99, 999, spec)).toEqual({
+      x: -spec.apronMeters,
+      y: spec.lengthMeters + spec.apronMeters,
+    });
+    expect(clampToPitchApron(Number.NaN, 5, spec)).toEqual({
+      x: spec.widthMeters / 2,
+      y: 5,
+    });
+  });
+
+  it('rescales all entities, ball, vectors, and zones cleanly when switching 11v11 -> FIBA Half', () => {
+    const oldSpec = getPitchSpec('football-11v11-half', DEFAULT_CUSTOM_TURF);
+    const newSpec = getPitchSpec('basketball-fiba-half', DEFAULT_CUSTOM_TURF);
+    const rescaled = rescalePhasesToPitch(STARTER_TEMPLATES[0].document.phases, oldSpec, newSpec);
+
+    for (const phase of rescaled) {
+      expect(phase.ball.x).toBeGreaterThanOrEqual(0);
+      expect(phase.ball.x).toBeLessThanOrEqual(newSpec.widthMeters);
+      expect(phase.ball.y).toBeGreaterThanOrEqual(0);
+      expect(phase.ball.y).toBeLessThanOrEqual(newSpec.lengthMeters);
+      for (const e of phase.entities) {
+        expect(e.x).toBeGreaterThanOrEqual(0);
+        expect(e.x).toBeLessThanOrEqual(newSpec.widthMeters);
+        expect(e.y).toBeGreaterThanOrEqual(0);
+        expect(e.y).toBeLessThanOrEqual(newSpec.lengthMeters);
+      }
+      for (const v of phase.vectors) {
+        for (let i = 0; i + 1 < v.points.length; i += 2) {
+          expect(v.points[i]).toBeGreaterThanOrEqual(-newSpec.apronMeters);
+          expect(v.points[i]).toBeLessThanOrEqual(newSpec.widthMeters + newSpec.apronMeters);
+          expect(v.points[i + 1]).toBeGreaterThanOrEqual(-newSpec.apronMeters);
+          expect(v.points[i + 1]).toBeLessThanOrEqual(newSpec.lengthMeters + newSpec.apronMeters);
+        }
+      }
+      for (const z of phase.zones) {
+        if (z.radius !== undefined) {
+          expect(z.radius).toBeGreaterThanOrEqual(1.0);
+          expect(z.radius).toBeLessThanOrEqual(Math.min(newSpec.widthMeters, newSpec.lengthMeters) * 0.25);
+        }
+      }
     }
   });
 });

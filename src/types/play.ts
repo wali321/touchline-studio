@@ -22,7 +22,9 @@ export interface PlayerToken {
   id: string;
   team: 'home' | 'away';
   number: string;
+  name?: string;
   role?: string;
+  instruction?: string;
   /** X position in real-world meters */
   x: number;
   /** Y position in real-world meters */
