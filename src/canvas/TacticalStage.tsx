@@ -43,6 +43,7 @@ export function TacticalStage() {
   const customTurf = usePlayStore((s) => s.customTurf);
   const phases = usePlayStore((s) => s.phases);
   const activePhaseIndex = usePlayStore((s) => s.activePhaseIndex);
+  const animationEnabled = usePlayStore((s) => s.animationEnabled);
   const activeTool = usePlayStore((s) => s.activeTool);
   const activeVectorKind = usePlayStore((s) => s.activeVectorKind);
   const activeZoneSubTool = usePlayStore((s) => s.activeZoneSubTool);
@@ -170,8 +171,11 @@ export function TacticalStage() {
     : staticPhase;
 
   const ghostTrails = useMemo(
-    () => (playback.isPlaying ? [] : computeGhostTrails(phases, safePhaseIndex)),
-    [playback.isPlaying, phases, safePhaseIndex]
+    () =>
+      !animationEnabled || playback.isPlaying
+        ? []
+        : computeGhostTrails(phases, safePhaseIndex),
+    [animationEnabled, playback.isPlaying, phases, safePhaseIndex]
   );
 
   const displayPhaseIndex = sampledFrame ? sampledFrame.activePhaseIndex : safePhaseIndex;
@@ -436,42 +440,48 @@ export function TacticalStage() {
         )}
       </div>
 
-      <div className="pointer-events-none absolute top-2 right-2.5">
-        <span className="tabular-mono text-[10px] font-semibold tracking-[0.04em] px-2 py-0.5 rounded-[6px] bg-[rgba(22,27,32,0.88)] text-[#B8DF3E] border border-[rgba(184,223,62,0.35)]">
-          {phaseNum} / {totalPhases}
-        </span>
-      </div>
+      {animationEnabled && (
+        <div className="pointer-events-none absolute top-2 right-2.5">
+          <span className="tabular-mono text-[10px] font-semibold tracking-[0.04em] px-2 py-0.5 rounded-[6px] bg-[rgba(22,27,32,0.88)] text-[#B8DF3E] border border-[rgba(184,223,62,0.35)]">
+            {phaseNum} / {totalPhases}
+          </span>
+        </div>
+      )}
 
-      {/* Clickable Phase Instruction Cue Pill (taps open PHASE TIMING & instructions editor) */}
+      {/* Clickable Play / Phase Instruction Cue Pill */}
       {!isFullscreen && (
         <button
           id="coaching-cue-pill"
           type="button"
           onClick={() => setActiveDrawer('phase')}
-          aria-label="Edit phase instructions and timing"
+          aria-label={animationEnabled ? 'Edit phase instructions and timing' : 'Edit play instructions'}
           className="absolute bottom-[62px] left-1/2 -translate-x-1/2 z-20 max-w-[92%] min-h-[36px] px-3 py-1.5 rounded-[10px] bg-[rgba(22,27,32,0.92)] border border-[#2B343E] hover:border-[#B8DF3E] text-[#F4F5F0] text-[11px] leading-[1.3] font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
         >
           <span className="text-center">
             {phase.note.trim().length > 0
               ? phase.note
-              : 'Tap to add phase instructions...'}
+              : animationEnabled
+                ? 'Tap to add phase instructions...'
+                : 'Tap to add play instructions...'}
           </span>
           <Pencil className="w-3 h-3 shrink-0 text-[#9AA4B0]" strokeWidth={1.75} aria-hidden="true" />
         </button>
       )}
 
-      {/* Bottom-left accessible Speed + Man/Zonal Defense toggles */}
+      {/* Bottom-left accessible Man/Zonal Defense toggle (+ Speed when Animate is ON) */}
       {!isFullscreen && (
         <div className="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-2">
-          <button
-            id="speed-toggle-btn"
-            type="button"
-            onClick={cycleSpeed}
-            aria-label={`Playback speed ${playback.speed}x`}
-            className="min-w-[48px] h-[48px] px-2.5 rounded-[12px] border border-[#2B343E] bg-[rgba(22,27,32,0.9)] text-[#F4F5F0] tabular-mono text-[11px] font-semibold flex items-center justify-center cursor-pointer hover:border-[#9AA4B0]"
-          >
-            {playback.speed}×
-          </button>
+          {animationEnabled && (
+            <button
+              id="speed-toggle-btn"
+              type="button"
+              onClick={cycleSpeed}
+              aria-label={`Playback speed ${playback.speed}x`}
+              className="min-w-[48px] h-[48px] px-2.5 rounded-[12px] border border-[#2B343E] bg-[rgba(22,27,32,0.9)] text-[#F4F5F0] tabular-mono text-[11px] font-semibold flex items-center justify-center cursor-pointer hover:border-[#9AA4B0]"
+            >
+              {playback.speed}×
+            </button>
+          )}
           <button
             id="defense-toggle-btn"
             type="button"

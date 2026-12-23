@@ -4,6 +4,7 @@ import { usePlayStore } from '../store/usePlayStore';
 export function TemplatesDrawer() {
   const loadTemplate = usePlayStore((s) => s.loadTemplate);
   const currentTitle = usePlayStore((s) => s.title);
+  const animationEnabled = usePlayStore((s) => s.animationEnabled);
   const setToast = usePlayStore((s) => s.setToast);
 
   return (
@@ -17,7 +18,11 @@ export function TemplatesDrawer() {
             type="button"
             onClick={() => {
               loadTemplate(tpl.document);
-              setToast(`Loaded ${tpl.document.title}`);
+              const suffix =
+                !animationEnabled && tpl.document.phases.length > 1
+                  ? ` · Enable Animate for ${tpl.document.phases.length} phases`
+                  : '';
+              setToast(`Loaded ${tpl.document.title}${suffix}`);
             }}
             className={`w-full p-3 rounded-[12px] border text-left flex flex-col gap-1.5 cursor-pointer transition-colors ${
               isCurrent

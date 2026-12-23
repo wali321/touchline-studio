@@ -10,6 +10,7 @@ describe('usePlayStore zundo partialize & bug-fix regression tests', () => {
     usePlayStore.getState().setActiveZoneSubTool('zone');
     usePlayStore.getState().setActiveDrawer(null);
     usePlayStore.getState().setSelectedEntity(null);
+    usePlayStore.getState().setAnimationEnabled(false);
     usePlayStore.getState().setFullscreen(false);
     usePlayStore.getState().resetStageViewport();
     usePlayStore.getState().setPlayback({ isPlaying: false, speed: 1, loop: false, currentTimeSec: 0 });
@@ -178,6 +179,21 @@ describe('usePlayStore zundo partialize & bug-fix regression tests', () => {
     expect(usePlayStore.getState().stageViewport.zoom).toBe(1.8);
     expect(usePlayStore.getState().playback.speed).toBe(1.5);
     expect(usePlayStore.getState().toast?.message).toBe('Saved locally');
+  });
+
+  it('defaults animationEnabled to false, excludes it from undo history, stops playback on OFF, and keeps phases intact', () => {
+    expect(usePlayStore.getState().animationEnabled).toBe(false);
+    const phaseCount = usePlayStore.getState().phases.length;
+
+    usePlayStore.getState().toggleAnimationEnabled();
+    expect(usePlayStore.getState().animationEnabled).toBe(true);
+    usePlayStore.getState().setPlayback({ isPlaying: true });
+
+    usePlayStore.getState().toggleAnimationEnabled();
+    expect(usePlayStore.getState().animationEnabled).toBe(false);
+    expect(usePlayStore.getState().playback.isPlaying).toBe(false);
+    expect(usePlayStore.getState().phases.length).toBe(phaseCount);
+    expect(usePlayStore.temporal.getState().pastStates.length).toBe(0);
   });
 
   it('caps undo history at 100 steps', () => {

@@ -196,6 +196,7 @@ function SharePanel() {
 
 export function DrawerStub() {
   const activeDrawer = usePlayStore((s) => s.activeDrawer);
+  const animationEnabled = usePlayStore((s) => s.animationEnabled);
   const playsTab = usePlayStore((s) => s.playsTab);
   const setActiveDrawer = usePlayStore((s) => s.setActiveDrawer);
   const setPlaysTab = usePlayStore((s) => s.setPlaysTab);
@@ -210,7 +211,9 @@ export function DrawerStub() {
         : activeDrawer === 'inspector'
           ? 'INSPECTOR'
           : activeDrawer === 'phase'
-            ? 'PHASE INSTRUCTIONS'
+            ? animationEnabled
+              ? 'PHASE INSTRUCTIONS'
+              : 'PLAY INSTRUCTIONS'
             : 'SHARE & EXPORT';
 
   const tabs: { id: PlaysTab; label: string }[] = [

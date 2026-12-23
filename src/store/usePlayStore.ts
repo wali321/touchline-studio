@@ -41,6 +41,7 @@ export interface PlayUIState {
   selectedEntityId: string | null;
   selectedKind: SelectedKind;
   activePhaseIndex: number;
+  animationEnabled: boolean;
   defenseMode: DefenseMode;
   isFullscreen: boolean;
   stageViewport: StageViewport;
@@ -91,6 +92,8 @@ export interface PlayStoreActions {
   setPlaysTab: (tab: PlaysTab) => void;
   setSelectedEntity: (id: string | null, kind?: SelectedKind) => void;
   setActivePhaseIndex: (index: number) => void;
+  setAnimationEnabled: (enabled: boolean) => void;
+  toggleAnimationEnabled: () => void;
   setFullscreen: (value: boolean) => void;
   toggleFullscreen: () => void;
   setStageViewport: (viewport: Partial<StageViewport>) => void;
@@ -173,6 +176,7 @@ export const usePlayStore = create<PlayStoreState>()(
       selectedEntityId: null,
       selectedKind: null,
       activePhaseIndex: 0,
+      animationEnabled: false,
       defenseMode: 'zonal',
       isFullscreen: false,
       stageViewport: DEFAULT_VIEWPORT,
@@ -565,6 +569,19 @@ export const usePlayStore = create<PlayStoreState>()(
         set((state) => ({
           activePhaseIndex: Math.max(0, Math.min(activePhaseIndex, state.phases.length - 1)),
         })),
+      setAnimationEnabled: (animationEnabled) =>
+        set((state) => ({
+          animationEnabled,
+          playback: animationEnabled ? state.playback : { ...state.playback, isPlaying: false },
+        })),
+      toggleAnimationEnabled: () =>
+        set((state) => {
+          const next = !state.animationEnabled;
+          return {
+            animationEnabled: next,
+            playback: next ? state.playback : { ...state.playback, isPlaying: false },
+          };
+        }),
       setFullscreen: (isFullscreen) => set({ isFullscreen }),
       toggleFullscreen: () => set((state) => ({ isFullscreen: !state.isFullscreen })),
       setStageViewport: (patch) =>

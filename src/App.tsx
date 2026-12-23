@@ -11,6 +11,7 @@ import { usePlayStore } from './store/usePlayStore';
 function DesktopStudioPanel() {
   const phases = usePlayStore((s) => s.phases);
   const activePhaseIndex = usePlayStore((s) => s.activePhaseIndex);
+  const animationEnabled = usePlayStore((s) => s.animationEnabled);
   const selectedEntityId = usePlayStore((s) => s.selectedEntityId);
   const updatePhaseNote = usePlayStore((s) => s.updatePhaseNote);
   const createBlankPlay = usePlayStore((s) => s.createBlankPlay);
@@ -23,7 +24,11 @@ function DesktopStudioPanel() {
     <div className="hidden lg:flex p-4 flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display font-bold uppercase text-[1.125rem] tracking-[0.02em] text-[var(--color-primary)]">
-          {selectedEntityId ? 'Edit Selection' : 'Phase Instructions'}
+          {selectedEntityId
+            ? 'Edit Selection'
+            : animationEnabled
+              ? 'Phase Instructions'
+              : 'Play Instructions'}
         </h2>
         <button
           type="button"
@@ -42,13 +47,17 @@ function DesktopStudioPanel() {
         <EntityInspector />
       ) : (
         <label className="flex flex-col gap-1.5 text-[11px] font-semibold text-[var(--color-secondary)]">
-          Instructions ({phase.label})
+          {animationEnabled ? `Instructions (${phase.label})` : 'Instructions'}
           <textarea
             id="desktop-phase-note-input"
             rows={4}
             value={phase.note}
             onChange={(e) => updatePhaseNote(safeIdx, e.target.value)}
-            placeholder="Write instructions for this phase..."
+            placeholder={
+              animationEnabled
+                ? 'Write instructions for this phase...'
+                : 'Write instructions for this set piece...'
+            }
             className="p-3 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[var(--color-primary)] text-[0.875rem] leading-[1.4] focus:outline-none focus:ring-1 focus:ring-[var(--color-tertiary)] resize-none"
           />
         </label>
